@@ -152,3 +152,49 @@ def test_tone_lesson_text_comes_from_the_circuit_file(page, site):
     assert "8.5 dB" in page.inner_text("#now")  # turning from 9 to 10, worked out live from the stock parts
     page.click('[data-id="C5"].part')
     assert "Treble-cut capacitor" in page.inner_text("#tip")
+
+
+def test_lesson_one_makes_sound_at_both_depths(page, site):
+    for depth in ("player", "engineer"):
+        page.goto(site + "learn.html?lesson=guitar-knobs", wait_until="domcontentloaded")
+        page.click(f"#depth-{depth}")
+        page.click("#play")
+        hear(page, f"lesson 1 ({depth}), first step")
+        for step in ("volume", "sparkle", "tone", "design"):
+            page.click(f"#s-{step}")
+            hear(page, f"lesson 1 ({depth}), {step}")
+            page.click("#ab-without")
+            hear(page, f"lesson 1 ({depth}), {step}, compared")
+            page.click("#ab-with")
+        page.click("#play")
+
+
+def test_engineer_questions_are_checked_by_the_simulator(page, site):
+    page.goto(site + "learn.html?lesson=guitar-knobs", wait_until="domcontentloaded")
+    page.click("#depth-engineer")
+    page.click("#s-tone")
+    page.fill("#guess", "6.7 kHz")
+    page.click("#answer button")
+    assert "Too high" in page.inner_text(".predict")
+    page.fill("#guess", "670 Hz")
+    page.click("#answer button")
+    reply = page.inner_text(".predict")
+    assert "Right." in reply and "610 Hz" in reply  # the textbook answer, and what the simulated guitar does
+
+
+def test_player_depth_hides_the_maths_and_offers_it(page, site):
+    page.goto(site + "learn.html?lesson=guitar-knobs", wait_until="domcontentloaded")
+    page.click("#depth-player")
+    assert not page.is_visible(".predict") and not page.is_visible(".box.engineer")
+    page.click("#go-engineer")
+    assert page.is_visible(".predict")
+
+
+def test_course_map_remembers_what_you_finished(page, site):
+    page.goto(site + "learn.html?lesson=guitar-knobs", wait_until="domcontentloaded")
+    page.click("#depth-player")
+    page.click("#s-design")
+    page.goto(site + "course.html", wait_until="domcontentloaded")
+    page.wait_for_selector(".stop")
+    assert page.locator(".stop").first.locator(".tick.on").count() == 1
+    assert page.locator("a.go", has_text="Go again").count() == 1

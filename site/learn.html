@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson · Your Brain on Gain</title>
+<meta name="claude:search" content="A Your Brain on Gain lesson: an interactive guitar circuit you can hear, with a Player depth in plain words and an Engineer depth where you work out the numbers and the simulator checks them.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@85..110,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <p class="brand"><a href="course.html">Your Brain on Gain</a></p>
+  <div class="lessonbar">
+    <p class="sub" id="lessontitle">Loading the lesson…</p>
+    <span class="group depth" role="group" aria-label="Depth">
+      <button id="depth-player" data-depth="player">Player</button>
+      <button id="depth-engineer" data-depth="engineer">Engineer</button>
+    </span>
+  </div>
+  <nav id="steps" aria-label="Lesson steps"></nav>
+</header>
+<main>
+  <section id="bench" aria-label="The circuit">
+    <div id="player">
+      <button id="play" class="solid">Play</button>
+      <span id="riffs" class="group" role="group" aria-label="Riff"></span>
+      <span id="ab" class="group" role="group" aria-label="Compare"></span>
+      <label class="check" id="realwrap"><input type="checkbox" id="real"> Real volume</label>
+      <span id="msg" role="status"></span>
+    </div>
+    <figure>
+      <svg id="circuit" role="group" aria-label="The circuit. Select a part to read what it does."></svg>
+      <figcaption id="tip">Every part here is real. Tap one to read what it does.</figcaption>
+    </figure>
+    <figure>
+      <svg id="curve" viewBox="0 0 600 230" role="img" aria-label="How loud each pitch comes out"></svg>
+      <figcaption id="curvecap"></figcaption>
+    </figure>
+  </section>
+  <section id="panel" aria-live="polite"></section>
+</main>
+<footer>
+  <p id="version">Version <b>{{COMMIT}}</b>, built <time datetime="{{BUILT}}">{{BUILT}}</time></p>
+  <p>Everything on this page comes from one description of the circuit, solved live in your browser, and every number the lesson states is checked by an automated test. The solver itself is tested against ngspice, a standard circuit simulator. Parts are generic models, and you're hearing a simple speaker-style filter with no amp, so a real guitar into a real amp will differ.</p>
+  <p>Dry guitar by Mike Oliphant, from <a href="https://github.com/mikeoliphant/DryGuitarSamples">DryGuitarSamples</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted in level and processed through the circuit.</p>
+</footer>
+<script src="sound.js"></script>
+<script src="circuit.js"></script>
+<script src="lessonkit.js"></script>
+<script src="progress.js"></script>
+<script src="learn.js"></script>
+</body>
+</html>

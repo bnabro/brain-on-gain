@@ -13,10 +13,10 @@ pre-rendered comparison page is still there at `/quick.html`.
 
 | Folder | Holds |
 |---|---|
-| `circuits/` | One folder per circuit. New circuits are a `circuit.yaml` (see below). The original overdrive is still `stage.cir` and `lesson.json`, with models in `parts.lib` |
+| `circuits/` | One folder per circuit, with its lesson (`lesson.yaml`) if it has one. The course plan is `course.yaml`. New circuits are a `circuit.yaml` (see below). The original overdrive is still `stage.cir` and `lesson.json`, with models in `parts.lib` |
 | `engine/` | Reads circuit files, runs ngspice, matches loudness |
 | `samples/` | Dry guitar recordings and their credits |
-| `site/` | The circuit solver (`circuit.js`) and sound handling (`sound.js`) shared by every page. The guided builder: what it says (`lesson.js`), how its settings map onto the circuit file (`pedal.js`), and the interface (`app.js`, sound in `worker.js`). `tone.html` opens up the tone knob. `quick.html` is the original page |
+| `site/` | The circuit solver (`circuit.js`) and sound handling (`sound.js`) shared by every page. Lessons run on `learn.html` (`learn.js`, with formulas in `lessonkit.js`); the map is `course.html`. The guided builder: what it says (`lesson.js`), how its settings map onto the circuit file (`pedal.js`), and the interface (`app.js`, sound in `worker.js`). `tone.html` opens up the tone knob. `quick.html` is the original page |
 | `tests/` | The quality gate, and the reference sound it compares against |
 | `infra/` | Terraform: private S3 bucket, CloudFront, GitHub deploy role |
 | `dist/` | The finished site. Generated, never committed |
@@ -44,7 +44,9 @@ A pull request cannot pass unless:
    extreme values and no clipping diodes,
 5. every step of the site makes sound when a real browser clicks through it,
 6. for every `circuit.yaml`, ngspice and the browser agree within 0.05 dB, including
-   redesigned values, and every part says what it is and why it's there.
+   redesigned values, and every part says what it is and why it's there,
+7. every number a lesson states is worked out from the circuit, and every question's
+   textbook answer agrees with the simulated circuit within the margin the lesson allows.
 
 If you meant to change the sound, listen to it, then run
 `python3 -m tests.update_reference` and commit the new reference.
@@ -76,6 +78,28 @@ Here it blocks a pull request that changed one capacitor from 47 to 56 nF:
 
 Infrastructure changes are applied by hand. The pipeline only checks them.
 
+## Writing a lesson
+
+A lesson is `circuits/<name>/lesson.yaml` beside its `circuit.yaml`, and `learn.html?lesson=<name>`
+runs it. Each step has plain text plus a few instructions: parts to highlight, knobs to offer, what
+to compare against. Steps show at both depths unless marked `depth: engineer`. `engineer:` sections
+and `predict:` questions only appear at the Engineer depth.
+
+Numbers are never typed in. Anything in `{braces}` is worked out from the circuit:
+
+    now: At {VOL|knob}, {share("VOL")|pct} of the track is below the wiper.
+    predict:
+      ask: Where should the peak be?
+      answer: 1 / (2*pi*sqrt(PUL*(CABLE + PUC)))   # the textbook formula
+      check: peak()                                # what the simulated circuit does
+      agree: 0.15                                  # the test fails if they differ by more
+
+The formulas can use part names and `sqrt`, `pi`, `par()` (resistors side by side), `share()`,
+`below()` and `above()` (a knob's track), plus measurements of the circuit: `gain(f)`, `ratio(f)`,
+`change(f)`, `swing()`, `peak()`, `peakgain()` and `corner()`. See `site/lessonkit.js`.
+
+Add it to `circuits/course.yaml` to put it on the map.
+
 ## Describing a circuit
 
 Each circuit is one file, `circuits/<name>/circuit.yaml`, and everything else reads
@@ -89,8 +113,9 @@ browser (`site/circuit.js`) and the ngspice netlist (`engine/circuit.py`).
       name: Treble-cut resistor
       why: With C5, forms the fixed filter that turns down everything above about 720 Hz.
 
-Parts can be resistors, capacitors, pots (`pins: [end, wiper, end]` and a `position`),
-batteries, fixed sources, one input, diodes and op amps (models in `circuits/models.yaml`).
+Parts can be resistors, capacitors, inductors (coils), pots (`pins: [end, wiper, end]`, a
+`position`, and `taper: audio` for volume-style tracks), batteries, fixed sources, one input,
+diodes and op amps (models in `circuits/models.yaml`).
 Op amps include their speed limit and the point where they run out of battery.
 The tests catch unconnected pins, unknown parts and missing explanations.
 

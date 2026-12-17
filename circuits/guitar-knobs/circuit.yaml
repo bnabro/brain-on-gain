@@ -1,0 +1,95 @@
+title: A guitar's volume and tone knobs
+about: >
+  Everything between your strings and your amp on a typical one-pickup guitar: the pickup,
+  a volume knob, a tone knob with its capacitor, the cable, and the amp's input. No battery,
+  no chips. Every change in sound comes from resistors, capacitors and a coil.
+
+parts:
+  IN:
+    kind: input
+    pins: [emf, gnd]
+    name: Vibrating strings
+    why: >
+      A steel string moving over the pickup's magnet changes the magnetism inside the coil,
+      and that pushes a small voltage around the wire.
+
+  PUL:
+    kind: inductor
+    value: 2.5
+    pins: [emf, coil]
+    name: Pickup coil
+    why: >
+      Thousands of turns of hair-thin wire. A coil resists fast changes in current, so it
+      holds back treble a little. It also matters later: with a capacitor, it rings at one pitch.
+    group: pickup
+
+  PUR:
+    kind: resistor
+    value: 6k
+    pins: [coil, hot]
+    name: Pickup wire resistance
+    why: All that thin wire adds up to a few thousand ohms.
+    group: pickup
+
+  PUC:
+    kind: capacitor
+    value: 100p
+    pins: [hot, gnd]
+    name: Pickup's own capacitance
+    why: The turns of wire sit so close together that they act like a tiny capacitor.
+    group: pickup
+
+  VOL:
+    kind: pot
+    value: 250k
+    taper: audio
+    pins: [gnd, jack, hot]   # one end to ground, the wiper to the jack, the other end to the pickup
+    position: 1
+    name: Volume knob
+    why: >
+      A 250k track from the pickup to ground, with the wiper going to the jack. The wiper picks
+      off part of the signal: near the pickup end you get all of it, near the ground end none.
+    knob: { label: Volume, low: "0", high: "10" }
+    group: volume
+
+  TONE:
+    kind: pot
+    value: 250k
+    taper: audio
+    pins: [hot, t, t]        # wiper tied to one end: a resistor you can vary
+    position: 1
+    name: Tone knob
+    why: >
+      A variable resistor between the pickup and the tone capacitor. Turned up, it's 250k and
+      the capacitor barely touches the sound. Turned down, it's nearly a wire, and the
+      capacitor drains treble to ground.
+    knob: { label: Tone, low: "0", high: "10" }
+    group: tone
+
+  CT:
+    kind: capacitor
+    value: 22n
+    pins: [t, gnd]
+    name: Tone capacitor
+    why: Treble passes through a capacitor easily, so this is the drain the tone knob opens.
+    group: tone
+
+  CABLE:
+    kind: capacitor
+    value: 500p
+    pins: [jack, gnd]
+    name: Cable capacitance
+    why: >
+      A guitar cable is two conductors side by side, so it's also a capacitor: roughly 500 pF
+      for about 15 feet. Longer cable, more capacitance.
+    group: cable
+
+  AMP:
+    kind: resistor
+    value: 1M
+    pins: [jack, gnd]
+    name: Amp input
+    why: "What the amp looks like to your guitar: a million ohms to ground."
+    group: cable
+
+output: jack

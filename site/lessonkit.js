@@ -1,0 +1,131 @@
+/* What lesson files can say about a circuit. A lesson writes formulas like
+     1 / (2*pi*sqrt(PUL * CT))          a textbook answer, from part values
+     peak()                             what the simulated circuit actually does
+   and text like "the cut starts around {corner()|hz}".
+   The page and the tests both use this, so every number a lesson states is checked.
+   Runs on the page and in Node. */
+(function (root) {
+  const C = root.Circuit || (typeof require !== "undefined" ? require("./circuit.js") : null);
+
+  // ---- a small, safe formula language: numbers, part names, + - * / ^, functions, "strings" ----
+  function parse(text) {
+    const tokens = [], re = /\s*(?:(\d+\.?\d*(?:e[-+]?\d+)?|\.\d+(?:e[-+]?\d+)?)|([A-Za-z_][A-Za-z0-9_.]*)|"([^"]*)"|(\S))/gy;
+    let m;
+    while (re.lastIndex < text.length && (m = re.exec(text))) {
+      if (m[1] != null) tokens.push({ num: parseFloat(m[1]) });
+      else if (m[2] != null) tokens.push({ name: m[2] });
+      else if (m[3] != null) tokens.push({ str: m[3] });
+      else if (m[4] != null) tokens.push({ op: m[4] });
+    }
+    let i = 0;
+    const peek = () => tokens[i], take = (op) => { if (tokens[i]?.op !== op) throw Error(`expected "${op}" in ${text}`); i++; };
+    function sum() { let a = product(); while (peek()?.op === "+" || peek()?.op === "-") { const op = tokens[i++].op, b = product(); a = { op, a, b }; } return a; }
+    function product() { let a = power(); while (peek()?.op === "*" || peek()?.op === "/") { const op = tokens[i++].op, b = power(); a = { op, a, b }; } return a; }
+    function power() { const a = unary(); if (peek()?.op === "^") { i++; return { op: "^", a, b: power() }; } return a; }
+    function unary() { if (peek()?.op === "-") { i++; return { op: "neg", a: unary() }; } return atom(); }
+    function atom() {
+      const t = tokens[i++];
+      if (!t) throw Error(`formula ends too soon: ${text}`);
+      if (t.num != null) return { num: t.num };
+      if (t.str != null) return { str: t.str };
+      if (t.op === "(") { const e = sum(); take(")"); return e; }
+      if (t.name) {
+        if (peek()?.op === "(") {
+          i++;
+          const args = [];
+          if (peek()?.op !== ")") { args.push(sum()); while (peek()?.op === ",") { i++; args.push(sum()); } }
+          take(")");
+          return { call: t.name, args };
+        }
+        return { name: t.name };
+      }
+      throw Error(`can't read "${t.op}" in ${text}`);
+    }
+    const tree = sum();
+    if (i < tokens.length) throw Error(`unexpected "${tokens[i].op ?? tokens[i].name}" in ${text}`);
+    return tree;
+  }
+  function evaluate(tree, env) {
+    if (tree.num != null) return tree.num;
+    if (tree.str != null) return tree.str;
+    if (tree.name) { if (!(tree.name in env.vars)) throw Error(`unknown name ${tree.name}`); return env.vars[tree.name]; }
+    if (tree.call) { const f = env.funcs[tree.call]; if (!f) throw Error(`unknown function ${tree.call}()`); return f(...tree.args.map((a) => evaluate(a, env))); }
+    const a = evaluate(tree.a, env);
+    if (tree.op === "neg") return -a;
+    const b = evaluate(tree.b, env);
+    return { "+": a + b, "-": a - b, "*": a * b, "/": a / b, "^": Math.pow(a, b) }[tree.op];
+  }
+
+  // ---- the circuit, as a lesson sees it ----
+  const SWEEP = Array.from({ length: 241 }, (_, i) => 30 * Math.pow(600, i / 240)); // 30 Hz to 18 kHz
+  function env(doc, settings, compare) {
+    const value = (id) => (settings && id in settings ? settings[id] : doc.parts[id].kind === "pot" ? doc.parts[id].position : doc.parts[id].value);
+    const pot = (id) => { const p = doc.parts[id]; if (p?.kind !== "pot") throw Error(`${id} isn't a knob`); return p; };
+    const track = (id) => (settings && settings[id + ".track"]) || pot(id).value;
+    const share = (id) => C.taper(pot(id).taper, value(id));
+    const curve = {}, at = (set, f) => C.response(doc, set, [f])[0];
+    const sweep = (set = settings) => (curve[JSON.stringify(set)] ??= C.response(doc, set, SWEEP));
+    const vars = { pi: Math.PI };
+    for (const id in doc.parts) if (doc.parts[id].kind !== "opamp" && doc.parts[id].kind !== "input" && doc.parts[id].kind !== "diode") vars[id] = value(id);
+    for (const id in doc.parts) if (doc.parts[id].kind === "pot") vars[id + ".track"] = track(id);
+    const funcs = {
+      sqrt: Math.sqrt, log10: Math.log10, abs: Math.abs, min: Math.min, max: Math.max,
+      par: (...r) => 1 / r.reduce((s, x) => s + 1 / x, 0),            // resistors side by side
+      db: (x) => 20 * Math.log10(x),
+      share,                                                         // fraction of a knob's track below its wiper
+      below: (id) => Math.max(track(id) * share(id), 1),             // ohms from a knob's first pin to its wiper
+      above: (id) => Math.max(track(id) * (1 - share(id)), 1),       // ohms from its wiper to its last pin
+      ratio: (f) => at(settings, f),                                 // output ÷ input at a pitch
+      gain: (f) => 20 * Math.log10(at(settings, f)),                 // the same in dB
+      change: (f) => 20 * Math.log10(at(settings, f) / at(compare || settings, f)), // dB against the comparison
+      swing: (id, a, b, f) => 20 * Math.log10(at({ ...settings, [id]: b }, f) / at({ ...settings, [id]: a }, f)),
+      peak: () => { const g = sweep(); let k = 0; for (let j = 1; j < g.length; j++) if (g[j] > g[k]) k = j; return SWEEP[k]; },
+      peakgain: () => 20 * Math.log10(Math.max(...sweep())),
+      corner: () => { // where the treble has fallen 3 dB below the level at 100 Hz
+        const g = sweep(), ref = at(settings, 100) / Math.SQRT2;
+        for (let j = SWEEP.length - 1; j > 0; j--) if (g[j - 1] >= ref && SWEEP[j - 1] >= 100) {
+          const t = (g[j - 1] - ref) / (g[j - 1] - g[j]); return SWEEP[j - 1] * Math.pow(SWEEP[j] / SWEEP[j - 1], t);
+        }
+        return SWEEP[SWEEP.length - 1];
+      },
+    };
+    return { vars, funcs };
+  }
+  const calc = (text, e) => evaluate(parse(String(text)), e);
+
+  // ---- how numbers read on the page ----
+  const sig = (v, n = 2) => +v.toPrecision(n);
+  const FORMAT = {
+    hz: (f) => (f >= 1000 ? sig(f / 1000, 2) + " kHz" : (f >= 100 ? Math.round(f / 10) * 10 : Math.round(f)) + " Hz"),
+    db: (d) => (Math.abs(d) < 0.05 ? "0 dB" : (d > 0 ? "+" : "−") + Math.abs(d).toFixed(1) + " dB"),
+    dbabs: (d) => Math.abs(d).toFixed(1) + " dB",
+    pct: (x) => (x * 100 >= 10 ? Math.round(x * 100) : sig(x * 100, 2)) + "%",
+    ohms: (v) => (v >= 1e6 ? sig(v / 1e6, 3) + "M" : v >= 1e3 ? sig(v / 1e3, 3) + "k" : Math.round(v) + " ohms"),
+    farads: (v) => (v >= 1e-6 ? sig(v * 1e6, 2) + " µF" : v >= 1e-9 ? sig(v * 1e9, 2) + " nF" : sig(v * 1e12, 2) + " pF"),
+    henries: (v) => sig(v, 3) + " H",
+    times: (v) => (v < 10 ? sig(v, 2) : Math.round(v)) + "×",
+    knob: (v) => (v * 10).toFixed(1).replace(/\.0$/, ""),
+    n: (v) => String(sig(v, 3)),
+  };
+  function fill(template, e) { // "{expr|format}" -> text
+    return String(template).replace(/\{([^}|]+)(?:\|(\w+))?\}/g, (_, expr, fmt) => {
+      const v = calc(expr, e);
+      if (fmt && !FORMAT[fmt]) throw Error(`unknown format ${fmt}`);
+      return fmt ? FORMAT[fmt](v) : String(v);
+    });
+  }
+  // How a learner's typed answer reads: "670", "670 Hz", "0.67k", "9%", "0.09"
+  function readAnswer(text, unit) {
+    const m = String(text).replace(/,/g, "").trim().match(/^(-?\d*\.?\d+(?:e[-+]?\d+)?)\s*([kKmMuµnp%]?)/);
+    if (!m) return null;
+    let v = parseFloat(m[1]);
+    const s = m[2];
+    if (s === "%") v /= 100;
+    else if (s) v *= { k: 1e3, K: 1e3, M: 1e6, m: 1e-3, u: 1e-6, µ: 1e-6, n: 1e-9, p: 1e-12 }[s];
+    if (unit === "pct" && !s && v > 1) v /= 100; // "9" for 9%
+    return v;
+  }
+
+  const api = { parse, evaluate, env, calc, fill, FORMAT, readAnswer, SWEEP };
+  if (typeof module !== "undefined") module.exports = api; else root.LessonKit = api;
+})(typeof self !== "undefined" ? self : this);

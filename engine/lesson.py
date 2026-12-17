@@ -1,0 +1,90 @@
+"""Read a lesson (circuits/<name>/lesson.yaml) and the course plan (circuits/course.yaml),
+check that everything they mention exists, and turn them into JSON for the site.
+
+A lesson is steps of plain text plus a few kinds of instruction: which parts to highlight,
+which knobs to offer, what to compare against, and questions with a textbook answer that the
+simulator checks. tests/test_lessons.py makes sure every number a lesson states is true."""
+import json
+
+import yaml
+
+from engine import circuit
+from engine.circuit import CIRCUITS, CircuitError, number
+
+DEPTHS = {"both", "player", "engineer"}
+UNITS = {"hz", "pct", "db", "ohms", "farads", "n"}
+
+
+def load(name):
+    lesson = yaml.safe_load((CIRCUITS / name / "lesson.yaml").read_text())
+    doc = circuit.load(name)
+    check(lesson, doc)
+    return lesson, doc
+
+
+def check(lesson, doc):
+    parts = doc["parts"]
+    knobs = {pid for pid, p in parts.items() if p["kind"] == "pot"}
+    settable = set(parts) | {k + ".track" for k in knobs}
+    where = lambda step: f"step {step.get('id', '?')}"
+    for pid, c in (lesson.get("controls") or {}).items():
+        if pid not in settable:
+            raise CircuitError(f"control {pid}: no such part")
+        if number(c["min"]) >= number(c["max"]):
+            raise CircuitError(f"control {pid}: min must be below max")
+    ids = [s["id"] for s in lesson["steps"]]
+    if len(ids) != len(set(ids)):
+        raise CircuitError("two steps share an id")
+    for step in lesson["steps"]:
+        if step.get("depth", "both") not in DEPTHS:
+            raise CircuitError(f"{where(step)}: depth must be one of {', '.join(sorted(DEPTHS))}")
+        for pid in step.get("parts", []):
+            if pid not in parts:
+                raise CircuitError(f"{where(step)}: highlights {pid}, which isn't in the circuit")
+        for pid in step.get("controls", []):
+            if pid not in (lesson.get("controls") or {}):
+                raise CircuitError(f"{where(step)}: offers {pid}, which has no entry under controls")
+        settings = [step.get("set", {}), (step.get("compare") or {}).get("settings", {}), (step.get("predict") or {}).get("set", {})]
+        for s in settings:
+            for pid in s:
+                if pid not in settable:
+                    raise CircuitError(f"{where(step)}: sets {pid}, which isn't in the circuit")
+        q = step.get("predict")
+        if q:
+            for key in ("ask", "answer", "unit", "check", "explain"):
+                if key not in q:
+                    raise CircuitError(f"{where(step)}: a question needs {key}")
+            if q["unit"] not in UNITS:
+                raise CircuitError(f"{where(step)}: unit must be one of {', '.join(sorted(UNITS))}")
+    for pid in (lesson.get("drawing") or {}).get("parts", {}):
+        if pid not in parts:
+            raise CircuitError(f"drawing: {pid} isn't in the circuit")
+    missing = set(parts) - set((lesson.get("drawing") or {}).get("parts", {}))
+    if missing:
+        raise CircuitError(f"drawing: these parts aren't placed: {', '.join(sorted(missing))}")
+    return lesson
+
+
+def for_browser(name):
+    lesson, doc = load(name)
+    out = dict(lesson)
+    out["controls"] = {pid: {**c, "min": number(c["min"]), "max": number(c["max"])} for pid, c in (lesson.get("controls") or {}).items()}
+    out["circuit"] = circuit.for_browser(doc)
+    return out
+
+
+def course():
+    """The course plan, with each built lesson's title and summary filled in from its file."""
+    plan = yaml.safe_load((CIRCUITS / "course.yaml").read_text())
+    for item in plan["lessons"]:
+        if item.get("lesson"):
+            lesson, _ = load(item["lesson"])
+            item.setdefault("title", lesson["title"])
+            item.setdefault("summary", lesson["summary"])
+            item["href"] = f"learn.html?lesson={item['lesson']}"
+    return plan
+
+
+if __name__ == "__main__":
+    import sys
+    print(json.dumps(for_browser(sys.argv[1]), indent=1, ensure_ascii=False)[:3000])
