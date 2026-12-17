@@ -1,6 +1,6 @@
 * Tube Screamer style clipping stage, plus the stock filter and tone stage after it
 .include PARTS
-.param RG=4.7k CG=47n DRIVE=250k TONE=0.5
+.param RG=4.7k CG=56n DRIVE=250k TONE=0.5
 Vcc vcc 0 9
 Vref vref 0 4.5
 * INPUT (guitar volts, already buffered)
