@@ -1,0 +1,48 @@
+{
+  "title": "Tube Screamer style clipping stage",
+  "swaps": [
+    {
+      "id": "dry",
+      "button": "Dry guitar",
+      "title": "No pedal",
+      "text": "The recording before it reaches the circuit.",
+      "bypass": true
+    },
+    {
+      "id": "stock",
+      "button": "Stock",
+      "title": "Two silicon diodes, 0.047 µF capacitor",
+      "text": "The diodes flatten both sides of the wave at about 0.5 V. Below roughly 720 Hz the gain falls away, so the low strings stay tighter than the mids."
+    },
+    {
+      "id": "bigcap",
+      "button": "Bigger capacitor",
+      "title": "0.047 µF becomes 0.22 µF",
+      "text": "The point where gain falls away drops from 720 Hz to 154 Hz, so the low end now gets distorted too. Listen for a thicker, woollier sound, most of all on the chords.",
+      "params": {
+        "CG": "220n"
+      }
+    },
+    {
+      "id": "leds",
+      "button": "LEDs",
+      "title": "Red LEDs replace the silicon diodes",
+      "text": "LEDs need more voltage before they conduct, so the wave grows to about 1.5 V before it flattens. On a real pedal this would also be about 10 dB louder.",
+      "diodes": "CLIP_LED"
+    },
+    {
+      "id": "asym",
+      "button": "Uneven diodes",
+      "title": "Two diodes one way, one the other",
+      "text": "One side of the wave flattens later than the other, which adds even harmonics. The change is subtle. On a real pedal this would be about 3 dB louder.",
+      "diodes": "CLIP_ASYM"
+    },
+    {
+      "id": "nodiodes",
+      "button": "No diodes",
+      "title": "Diodes removed",
+      "text": "Nothing limits the wave until the op amp runs out of supply voltage at about 3 V. The clipping comes later and is harder. On a real pedal this would be about 14 dB louder.",
+      "diodes": "CLIP_NONE"
+    }
+  ]
+}

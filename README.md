@@ -1,0 +1,67 @@
+# Your Brain on Gain
+
+Swap a part in a guitar pedal circuit and hear what changes. Every sound is an
+ngspice simulation of the circuit, played by a real dry guitar recording.
+
+| Folder | Holds |
+|---|---|
+| `circuits/` | One folder per lesson: the circuit (`stage.cir`), its part swaps and text (`lesson.json`). Shared part models in `parts.lib` |
+| `engine/` | Runs circuits, matches loudness |
+| `samples/` | Dry guitar recordings and their credits |
+| `site/` | The web page. `build.py` fills in the lesson |
+| `tests/` | The quality gate, and the reference sound it compares against |
+| `infra/` | Terraform: private S3 bucket, CloudFront, GitHub deploy role |
+| `dist/` | The finished site. Generated, never committed |
+
+## Run it locally
+
+Needs Python 3.12+, `ngspice` and `ffmpeg` (on a Mac: `brew install ngspice ffmpeg`).
+
+    python3 -m venv .venv && source .venv/bin/activate
+    pip install -r requirements.txt
+    python3 -m pytest -q
+    python3 build.py
+    python3 -m http.server -d dist      # http://localhost:8000
+
+## The quality gate
+
+A pull request cannot pass unless:
+
+1. the circuit's gain matches the hand-calculated formula within 1 dB,
+2. its clipping matches a separate solver within 2%,
+3. every part swap sounds the same as the saved reference within 1%.
+
+If you meant to change the sound, listen to it, then run
+`python3 -m tests.update_reference` and commit the new reference.
+
+## First deploy
+
+1. Create an empty GitHub repository and push this one to it.
+2. Get the two numeric IDs GitHub puts in its login token:
+
+       gh api repos/bnabro/brain-on-gain --jq '.owner.id, .id'
+
+3. Put them in `infra/terraform.tfvars` (ignored by git):
+
+       github_owner_id = "..."
+       github_repo_id  = "..."
+
+4. Create the infrastructure:
+
+       cd infra && terraform init && terraform plan && terraform apply
+
+   Commit the `.terraform.lock.hcl` this creates.
+5. In GitHub, under Settings > Secrets and variables > Actions > Variables, add
+   `AWS_ROLE_ARN`, `SITE_BUCKET` and `DISTRIBUTION_ID` from the outputs.
+6. Push to main. The site appears at the `site_url` output.
+
+Infrastructure changes are applied by hand. The pipeline only checks them.
+
+## Adding a lesson
+
+Add `circuits/<name>/stage.cir` and `lesson.json`. The build, page and tests
+currently cover one lesson, so extend those when the second one arrives.
+
+## Credits
+
+Dry guitar by Mike Oliphant, CC BY 4.0. See `samples/CREDITS.md`.

@@ -1,0 +1,37 @@
+* Part models. Diodes are generic textbook fits, not measurements of specific parts.
+.model D1N914 D(Is=2.52n Rs=0.568 N=1.752 Cjo=4p M=0.4 tt=20n)
+.model DLEDRED D(Is=1e-18 Rs=2 N=1.9 Cjo=25p)
+.model DRAIL D(Is=1e-12 N=0.5 Rs=1)
+
+* 4558-style op amp: 100 dB DC gain, 3 MHz gain-bandwidth, 1 V/us slew,
+* output limited to about 1.5 V from each supply rail.
+.subckt OPAMP4558 inp inn vcc out
+Rin inp inn 5meg
+B1  0 x I = 30u*tanh(566u*(V(inp)-V(inn))/30u)
+Rp  x 0 177meg
+Cc  x 0 30p
+Vh  vcc hi 1.5
+Vl  lo 0 1.5
+Dh  x hi DRAIL
+Dl  lo x DRAIL
+Eo  o1 0 x 0 1
+Ro  o1 out 75
+.ends
+
+* Diode options for the feedback loop. a = op amp output, b = inverting input.
+.subckt CLIP_SI a b
+D1 a b D1N914
+D2 b a D1N914
+.ends
+.subckt CLIP_LED a b
+D1 a b DLEDRED
+D2 b a DLEDRED
+.ends
+.subckt CLIP_ASYM a b
+D1 a m D1N914
+D2 m b D1N914
+D3 b a D1N914
+.ends
+.subckt CLIP_NONE a b
+R1 a b 1g
+.ends

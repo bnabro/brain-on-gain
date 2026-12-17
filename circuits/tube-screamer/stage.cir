@@ -1,0 +1,28 @@
+* Tube Screamer style clipping stage, plus the stock filter and tone stage after it
+.include PARTS
+.param RG=4.7k CG=47n DRIVE=250k TONE=0.5
+Vcc vcc 0 9
+Vref vref 0 4.5
+* INPUT (guitar volts, already buffered)
+SOURCE
+* --- clipping stage ---
+Cin in  p1 1u
+Rb  p1 vref 10k
+X1  p1 n1 vcc o1 OPAMP4558
+Rg  n1 g1 {RG}
+Cg  g1 vref {CG}
+Rf  o1 n1 {51k+DRIVE}
+Cf  o1 n1 51p
+Xd  o1 n1 DIODES
+* --- fixed low-pass and tone control (stock values, never swapped) ---
+R7  o1 p2 1k
+C5  p2 0 220n
+R8  p2 vref 10k
+Rt1 p2 w {20k*(1-TONE)+1}
+Rt2 w n2 {20k*TONE+1}
+R9  w w2 220
+C6  w2 0 220n
+X2  p2 n2 vcc o2 OPAMP4558
+R11 o2 n2 1k
+C7  o2 out 1u
+Rv  out 0 100k
