@@ -1,6 +1,7 @@
 * Part models. Diodes are generic textbook fits, not measurements of specific parts.
 .model D1N914 D(Is=2.52n Rs=0.568 N=1.752 Cjo=4p M=0.4 tt=20n)
 .model DLEDRED D(Is=1e-18 Rs=2 N=1.9 Cjo=25p)
+.model DGERM D(Is=200n N=1.3 Cjo=1p)
 .model DRAIL D(Is=1e-12 N=0.5 Rs=1)
 
 * 4558-style op amp: 100 dB DC gain, 3 MHz gain-bandwidth, 1 V/us slew,
@@ -26,6 +27,10 @@ D2 b a D1N914
 .subckt CLIP_LED a b
 D1 a b DLEDRED
 D2 b a DLEDRED
+.ends
+.subckt CLIP_GE a b
+D1 a b DGERM
+D2 b a DGERM
 .ends
 .subckt CLIP_ASYM a b
 D1 a m D1N914
