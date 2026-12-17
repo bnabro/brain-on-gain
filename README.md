@@ -4,22 +4,26 @@
 
 [![Swapping the diodes for LEDs makes the clipped wave taller](docs/site.png)](https://d1b4llcmxtvwjd.cloudfront.net)
 
-Swap a part in a guitar pedal circuit and hear what changes. Every sound is an
-ngspice simulation of the circuit, played by a real dry guitar recording.
+Build a guitar overdrive pedal one part at a time, hear what each part does to a
+real riff, and learn why. Written for people who have never seen a schematic.
+
+The browser solves the circuit itself, so any part value works. Automated tests
+hold that solver to ngspice, a standard circuit simulator. The original
+pre-rendered comparison page is still there at `/quick.html`.
 
 | Folder | Holds |
 |---|---|
 | `circuits/` | One folder per lesson: the circuit (`stage.cir`), its part swaps and text (`lesson.json`). Shared part models in `parts.lib` |
 | `engine/` | Runs circuits, matches loudness |
 | `samples/` | Dry guitar recordings and their credits |
-| `site/` | The web page. `build.py` fills in the lesson |
+| `site/` | The guided builder: what it says (`lesson.js`), the circuit solver (`solver.js`, run by `worker.js`) and the interface (`app.js`). `quick.html` is the original page |
 | `tests/` | The quality gate, and the reference sound it compares against |
 | `infra/` | Terraform: private S3 bucket, CloudFront, GitHub deploy role |
 | `dist/` | The finished site. Generated, never committed |
 
 ## Run it locally
 
-Needs Python 3.12+, `ngspice` and `ffmpeg` (on a Mac: `brew install ngspice ffmpeg`).
+Needs Python 3.12+, `ngspice`, `ffmpeg` and Node (on a Mac: `brew install ngspice ffmpeg node`).
 
     python3 -m venv .venv && source .venv/bin/activate
     pip install -r requirements.txt
@@ -33,7 +37,9 @@ A pull request cannot pass unless:
 
 1. the circuit's gain matches the hand-calculated formula within 1 dB,
 2. its clipping matches a separate solver within 2%,
-3. every part swap sounds the same as the saved reference within 1%.
+3. every part swap sounds the same as the saved reference within 1%,
+4. the browser's solver matches ngspice within 3% at 13 settings, including
+   extreme values and no clipping diodes.
 
 If you meant to change the sound, listen to it, then run
 `python3 -m tests.update_reference` and commit the new reference.
