@@ -109,5 +109,22 @@ def test_real_volume_does_not_follow_you_to_a_page_without_the_switch(page):
     hear(page, "Signal, after using Real volume")
 
 
+def test_phone(browser, site):
+    """Touch, a small screen, and a stand-in for the iPhone setting that keeps sound on in silent mode."""
+    phone = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=3)
+    page = phone.new_page()
+    page.add_init_script(LISTEN)
+    page.add_init_script("Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } })")
+    page.goto(site, wait_until="domcontentloaded")
+    page.tap("#play")
+    hear(page, "Signal, on a phone")
+    assert page.evaluate("navigator.audioSession.type") == "playback"
+    page.tap("#s-clip")
+    page.tap("#add")
+    hear(page, "Clip, on a phone")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390, "the page scrolls sideways"
+    phone.close()
+
+
 def test_page_shows_its_version(page):
     assert re.match(r"Version ([0-9a-f]{7}|unknown).*, built .*\d{4}", page.inner_text("#version"))

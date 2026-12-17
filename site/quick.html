@@ -64,7 +64,8 @@ $('riffs').innerHTML=[['lead','Lead riff'],['chords','Chords']].map(r=>`<button 
 const p=P.find(p=>p[0]==cur);$('say').innerHTML=`<b>${p[2]}</b>${p[3]}`;$('play').textContent=on?'Stop':'Play';sch();scope()}
 const get=async(r,k)=>{const n=r+'_'+k;if(!buf[n]){const f=await fetch('audio/'+n+'.mp3');if(!f.ok)throw Error(f.status);buf[n]=await ctx.decodeAudioData(await f.arrayBuffer())}return buf[n]};
 function stop(){tok++;src.forEach(s=>s.stop());src=[];on=false;$('msg').textContent=''}
-async function start(){stop();const t=tok;ctx??=new(window.AudioContext||webkitAudioContext)();ctx.resume();on=true;ui();$('msg').textContent='Loading…';
+async function start(){stop();const t=tok;ctx??=new(window.AudioContext||webkitAudioContext)();ctx.resume();on=true;ui();$('msg').textContent='Loading…';if(navigator.audioSession)navigator.audioSession.type='playback'; // or iPhones mute it on silent
+
 try{const b=await Promise.all(P.map(p=>get(riff,p[0])));if(t!=tok)return;const at=ctx.currentTime+.05;
 P.forEach((p,i)=>{const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b[i];s.loop=true;g.gain.value=p[0]==cur?1:0;s.connect(g).connect(ctx.destination);s.start(at);src.push(s);gain[p[0]]=g});$('msg').textContent=''}
 catch(e){if(t==tok){stop();ui();$('msg').textContent='The audio could not load. Reload the page and try again.'}}}

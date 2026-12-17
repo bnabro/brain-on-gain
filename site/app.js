@@ -97,6 +97,8 @@ async function play() {
   on = true; drawPlayer();
   say(result.with?.key.startsWith(riff) ? "" : "Loading the riff…");
   pump(); // picks up where it left off if an earlier download failed
+  // iPhones mute web audio when the ring switch is on silent, unless the page says it's playing media.
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
   // Start sound inside the click, as browsers require. If an old audio session is stuck, open a new one.
   if (ctx && ctx.state !== "running" && ctx.state !== "suspended") { ctx.close().catch(() => {}); ctx = null; }
   ctx ??= new (window.AudioContext || window.webkitAudioContext)();
@@ -317,6 +319,8 @@ async function copy() {
   catch { $("copied").textContent = list.replace(/\n/g, ". "); }
 }
 
+// A phone call or a switch to another app can pause the sound. Pick it back up on return.
+document.addEventListener("visibilitychange", () => { if (on && ctx && !document.hidden && ctx.state !== "running") ctx.resume().catch(() => {}); });
 const built = new Date($("built").dateTime); // show the build time in the visitor's own time zone
 if (!isNaN(built)) $("built").textContent = built.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 new ResizeObserver(drawScreens).observe($("scope"));
