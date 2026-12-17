@@ -1,5 +1,9 @@
 # Your Brain on Gain
 
+**[Try it live](https://d1b4llcmxtvwjd.cloudfront.net)**
+
+[![Swapping the diodes for LEDs makes the clipped wave taller](docs/site.png)](https://d1b4llcmxtvwjd.cloudfront.net)
+
 Swap a part in a guitar pedal circuit and hear what changes. Every sound is an
 ngspice simulation of the circuit, played by a real dry guitar recording.
 
@@ -33,6 +37,10 @@ A pull request cannot pass unless:
 
 If you meant to change the sound, listen to it, then run
 `python3 -m tests.update_reference` and commit the new reference.
+
+Here it blocks a pull request that changed one capacitor from 47 to 56 nF:
+
+![Sound tests failing after a capacitor change](docs/gate.png)
 
 ## First deploy
 
