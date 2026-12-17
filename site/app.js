@@ -69,24 +69,27 @@ async function pump() {
   worker.onmessage = ({ data }) => {
     busy = false;
     result[which] = { ...data, p: job.p };
-    if (on) swap(which);
+    if (on) { swap(which); mix(); }
     say(""); drawScreens(); readout(); pump();
   };
   worker.postMessage({ key: job.key, seq: ++seq, p: job.p, riff, window: RIFFS[riff].window });
 }
-const level = (which) => (which === side || !result.without && which === "with" ? (real ? result[which]?.real ?? 1 : 1) : 0);
+// Real volume only applies while there are two versions to compare, which is also when its switch is visible.
+const level = (which) => (which === side || !result.without && which === "with" ? (real && other() ? result[which]?.real ?? 1 : 1) : 0);
 function swap(which) { // crossfade to a new render without losing our place in the riff
   const r = result[which], t = ctx.currentTime + 0.02, old = live[which];
-  const buf = ctx.createBuffer(1, r.audio.length, S.RATE), src = ctx.createBufferSource(), g = ctx.createGain();
+  const buf = ctx.createBuffer(1, r.audio.length, S.RATE), src = ctx.createBufferSource();
+  const env = ctx.createGain(), g = ctx.createGain(); // env only fades in and out, g only sets the volume, so they never fight
   buf.copyToChannel(r.audio, 0);
   length = buf.duration;
-  src.buffer = buf; src.loop = true; src.connect(g).connect(ctx.destination);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level(which), t + 0.03);
+  src.buffer = buf; src.loop = true; src.connect(env).connect(g).connect(ctx.destination);
+  env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(1, t + 0.03);
+  g.gain.value = level(which);
   src.start(t, (((t - startAt) % length) + length) % length);
-  live[which] = { src, g };
+  live[which] = { src, env, g };
   if (old) fade(old, t);
 }
-function fade(v, t) { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.01); v.src.stop(t + 0.08); }
+function fade(v, t) { v.env.gain.cancelScheduledValues(t); v.env.gain.setTargetAtTime(0, t, 0.01); v.src.stop(t + 0.08); }
 function mix() { if (on) for (const k in live) live[k].g.gain.setTargetAtTime(level(k), ctx.currentTime, 0.008); }
 function stop() { on = false; say(""); for (const k in live) fade(live[k], ctx.currentTime); live = {}; }
 async function play() {
@@ -245,7 +248,7 @@ function drawPlayer() {
   $("play").textContent = on ? "Stop" : "Play";
   $("riffs").innerHTML = Object.keys(RIFFS).map((r) => `<button id="riff-${r}" data-riff="${r}" aria-pressed="${r === riff}">${RIFFS[r].name}</button>`).join("");
   $("ab").innerHTML = other() ? [["without", now().free ? "Stock" : "Without"], ["with", now().free ? "Yours" : "With"]].map(([k, t]) => `<button id="ab-${k}" data-side="${k}" aria-pressed="${k === side}">${t}</button>`).join("") : "";
-  $("realwrap").hidden = step < 1;
+  $("realwrap").hidden = !other();
 }
 function drawSteps() {
   $("steps").innerHTML = LESSON.map((n, i) => `<button id="s-${n.id}" data-step="${i}" class="${added.has(n.id) && i ? "done" : ""}" ${i === step ? 'aria-current="step"' : ""}>${n.nav}</button>`).join("");
@@ -314,6 +317,8 @@ async function copy() {
   catch { $("copied").textContent = list.replace(/\n/g, ". "); }
 }
 
+const built = new Date($("built").dateTime); // show the build time in the visitor's own time zone
+if (!isNaN(built)) $("built").textContent = built.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 new ResizeObserver(drawScreens).observe($("scope"));
 go(0);
 }

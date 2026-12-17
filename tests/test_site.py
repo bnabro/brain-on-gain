@@ -1,0 +1,113 @@
+"""Opens the site in a real browser, clicks through the lesson, and fails if any step is silent."""
+import functools
+import os
+import re
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import pytest
+from playwright.sync_api import Error, sync_playwright
+from build import guided
+
+AUDIBLE = .01  # rms. A normal step peaks near 0.1; the hidden Real volume bug measured 0.0007.
+LISTEN = """(() => {  // put a meter in front of the speakers
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...rest);
+    if (!window.meter || meter.context !== this.context) {
+      window.meter = this.context.createAnalyser();
+      meter.fftSize = 8192;
+      connect.call(meter, to);
+    }
+    return connect.call(this, meter);
+  };
+})()"""
+HEARD = """(limit) => {
+  if (!window.meter) return false;
+  const a = new Float32Array(meter.fftSize);
+  meter.getFloatTimeDomainData(a);
+  return Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length) > limit;
+}"""
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("site") / "dist"
+    guided(folder)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=folder))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}/"
+    server.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_playwright() as p:
+        for options in ({"channel": "chrome"}, {}):  # installed Chrome first, then Playwright's own
+            try:
+                found = p.chromium.launch(**options)
+                break
+            except Error:
+                found = None
+        if not found:
+            if os.environ.get("CI"):
+                pytest.fail("no browser to test the site in")
+            pytest.skip("install Google Chrome, or run: playwright install chromium")
+        yield found
+        found.close()
+
+
+@pytest.fixture
+def page(browser, site):
+    page = browser.new_page()
+    problems = []
+    page.on("pageerror", lambda e: problems.append(str(e)))
+    page.add_init_script(LISTEN)
+    page.goto(site, wait_until="domcontentloaded")
+    yield page
+    page.close()
+    assert not problems, problems
+
+
+def hear(page, where):
+    page.wait_for_timeout(300)  # let the previous sound fade out of the meter
+    try:
+        page.wait_for_function(HEARD, arg=AUDIBLE, timeout=12000)
+    except Error:
+        pytest.fail(f"silent: {where}. Message on the page: {page.inner_text('#msg')!r}")
+
+
+def test_every_step_makes_sound(page):
+    page.click("#play")
+    hear(page, "Signal")
+    for step in ("boost", "bass", "clip", "smooth", "tone"):
+        page.click(f"#s-{step}")
+        hear(page, f"{step}, before adding the part")
+        page.click("#add")
+        hear(page, f"{step}, with the part")
+        page.click("#ab-without")
+        hear(page, f"{step}, without the part")
+    page.click("#s-design")
+    for i in range(page.locator("[data-recipe]").count()):
+        page.click(f"#recipe-{i}")
+        hear(page, f"recipe {i}")
+    page.click("#riff-chords")
+    hear(page, "chords")
+
+
+def test_real_volume_does_not_follow_you_to_a_page_without_the_switch(page):
+    page.click("#play")
+    page.click("#s-clip")
+    page.click("#add")
+    page.check("#real")
+    page.click("#s-signal")
+    assert not page.is_visible("#real")
+    hear(page, "Signal, after using Real volume")
+
+
+def test_page_shows_its_version(page):
+    assert re.match(r"Version ([0-9a-f]{7}|unknown).*, built .*\d{4}", page.inner_text("#version"))
