@@ -1,10 +1,14 @@
-"""The site solves the circuit in JavaScript. This checks that against ngspice."""
+"""The site solves circuits/tube-screamer/circuit.yaml in JavaScript. This checks the sound and
+the boost curve against ngspice running the original stage.cir, at the lesson's own settings."""
 import json
 import subprocess
 import numpy as np
 import pytest
+from engine import circuit
 from engine.render import RATE, dry, render
 from engine.sim import ROOT, run
+
+DOC = circuit.for_browser(circuit.load("tube-screamer"))
 
 CIRCUIT, SECONDS, LIMIT = "tube-screamer", .8, .03  # 3% rms
 CASES = {  # name: (settings for the site, settings for ngspice, ngspice diodes)
@@ -26,7 +30,7 @@ CASES = {  # name: (settings for the site, settings for ngspice, ngspice diodes)
 
 def browser(params, samples, freqs=()):
     done = subprocess.run(["node", str(ROOT / "tests" / "solve.js")], text=True, capture_output=True, check=True,
-                          input=json.dumps({"params": params, "dry": [float(v) for v in samples], "freqs": list(freqs)}))
+                          input=json.dumps({"doc": DOC, "params": params, "dry": [float(v) for v in samples], "freqs": list(freqs)}))
     return json.loads(done.stdout)
 
 

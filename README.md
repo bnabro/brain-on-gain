@@ -16,7 +16,7 @@ pre-rendered comparison page is still there at `/quick.html`.
 | `circuits/` | One folder per circuit. New circuits are a `circuit.yaml` (see below). The original overdrive is still `stage.cir` and `lesson.json`, with models in `parts.lib` |
 | `engine/` | Reads circuit files, runs ngspice, matches loudness |
 | `samples/` | Dry guitar recordings and their credits |
-| `site/` | The guided builder: what it says (`lesson.js`), the circuit solver (`solver.js`, run by `worker.js`) and the interface (`app.js`). `quick.html` is the original page. `tone.html` opens up the tone knob, solved from its `circuit.yaml` by `circuit.js` |
+| `site/` | The circuit solver (`circuit.js`) and sound handling (`sound.js`) shared by every page. The guided builder: what it says (`lesson.js`), how its settings map onto the circuit file (`pedal.js`), and the interface (`app.js`, sound in `worker.js`). `tone.html` opens up the tone knob. `quick.html` is the original page |
 | `tests/` | The quality gate, and the reference sound it compares against |
 | `infra/` | Terraform: private S3 bucket, CloudFront, GitHub deploy role |
 | `dist/` | The finished site. Generated, never committed |
@@ -90,10 +90,12 @@ browser (`site/circuit.js`) and the ngspice netlist (`engine/circuit.py`).
       why: With C5, forms the fixed filter that turns down everything above about 720 Hz.
 
 Parts can be resistors, capacitors, pots (`pins: [end, wiper, end]` and a `position`),
-batteries, fixed sources, one input and op amps (models in `circuits/models.yaml`).
+batteries, fixed sources, one input, diodes and op amps (models in `circuits/models.yaml`).
+Op amps include their speed limit and the point where they run out of battery.
 The tests catch unconnected pins, unknown parts and missing explanations.
 
-Diodes are next, so the overdrive's clipping stage can move onto this format too.
+Both lessons are solved from these files. The original `stage.cir` stays as the reference
+the tests compare against, and still renders `quick.html`.
 
 ## Credits
 

@@ -10,7 +10,7 @@ import pytest
 from scipy.signal import resample_poly
 
 from engine import circuit
-from engine.render import OVER, RATE, render
+from engine.render import OVER, RATE, dry, render
 from engine.sim import CIRCUITS, ROOT, WORK, run_text
 
 TONE = circuit.load("ts-tone")
@@ -136,3 +136,48 @@ def test_every_part_explains_itself():
         doc = circuit.load(path.parent.name)
         for pid, p in doc["parts"].items():
             assert p.get("name") and p.get("why"), f"{path.parent.name}/{pid} needs a name and a why"
+
+
+TS = circuit.load("tube-screamer")
+
+
+def spice_sound(doc, changes, x, tag):
+    """Play x through a circuit file in ngspice. Returns (clipping stage, output)."""
+    WORK.mkdir(exist_ok=True)
+    up, step = resample_poly(x, OVER, 1), 1 / (RATE * OVER)
+    table = WORK / f"{tag}.txt"
+    np.savetxt(table, np.c_[np.arange(len(up)) * step, up], fmt="%.8g")
+    source = (f'AIN %vd([IN+ IN-]) fin\n.model fin filesource (file="{table}" amploffset=[0] amplscale=[1] '
+              "timeoffset=0 timescale=1 timerelative=false amplstep=false)")
+    t, o1, out = run_text(circuit.netlist(doc, changes, source), tag, f"tran {step:.9g} {len(x) / RATE:.9g} 0 {step:.9g}",
+                          ["v(o1)", "v(out)"])
+    grid = np.arange(len(up)) * step
+    return [resample_poly(np.interp(grid, t, v), 1, OVER) for v in (o1 - 4.5, out)]
+
+
+@pytest.mark.parametrize("name,mine,original,model", [
+    ("stock", {}, {}, None),
+    ("leds", {}, {}, "red-led"),
+    ("full_drive_bright", {"DRIVE": 1, "TONE": 1}, {"DRIVE": "500k", "TONE": "0"}, None),
+])
+def test_pedal_file_sounds_like_the_original(name, mine, original, model):
+    """circuits/tube-screamer/circuit.yaml in ngspice against the original stage.cir in ngspice."""
+    doc = copy.deepcopy(TS)
+    if model:
+        for d in ("D1", "D2"):
+            doc["parts"][d]["model"] = model
+    diodes = {"red-led": "CLIP_LED"}.get(model, "CLIP_SI")
+    want = render("tube-screamer", {"id": f"original_{name}", "params": original, "diodes": diodes}, "lead", .4)
+    got = spice_sound(doc, mine, dry("lead")[: int(.4 * RATE)], f"pedal_file_{name}")
+    skip = int(.05 * RATE)
+    for w, g in zip(want, got):
+        assert np.std(g[skip:] - w[skip:]) / np.std(w[skip:]) < .002
+
+
+def test_tone_section_is_the_same_in_both_files():
+    """The tone lesson and the overdrive share these parts. They must not drift apart."""
+    tone = TONE["parts"]
+    for pid in ("R7", "C5", "R8", "TONE", "R9", "C6", "U2", "R11", "C7", "RV"):
+        a, b = tone[pid], TS["parts"][pid]
+        for key in ("kind", "value", "model", "position", "name", "why"):
+            assert a.get(key) == b.get(key), f"{pid} {key} differs between ts-tone and tube-screamer"

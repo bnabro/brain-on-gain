@@ -1,7 +1,7 @@
 /* Inside the tone knob. Everything here reads from circuits/ts-tone.json, built from circuit.yaml:
    the part names and explanations, the drawing's labels, the curve and the sound. */
 {
-const $ = (id) => document.getElementById(id), S = self.Solver, C = self.Circuit, Y = "#ffe14d", L = "#fff", OLD = "#ff9d94";
+const $ = (id) => document.getElementById(id), S = self.Sound, C = self.Circuit, Y = "#ffe14d", L = "#fff", OLD = "#ff9d94";
 const RIFFS = { lead: "Lead riff", chords: "Chords" };
 const FREQS = Array.from({ length: 90 }, (_, i) => 40 * Math.pow(300, i / 89)); // 40 Hz to 12 kHz
 const TREBLE = 3000;
@@ -147,11 +147,13 @@ async function pump() {
   const job = waiting[which];
   if (!job || riff !== want) { busy = false; return pump(); }
   delete waiting[which];
+  const slow = setTimeout(() => say("Updating the sound…"), 400); // the old version keeps playing meanwhile
   worker.onmessage = ({ data }) => {
+    clearTimeout(slow);
     busy = false;
     result[which] = data;
     if (on) { swap(which); mix(); }
-    say(which === "with" && !data.withinRails ? "The op amp is running out of room here, so a real pedal would distort in this section too. This page doesn't model that yet." : "");
+    say(which === "with" && !data.withinRails ? "The op amp is hitting its limit here, so this section is distorting too. You can hear it." : "");
     pump();
   };
   worker.postMessage({ key: job.key, settings: job.p, bypass: job.by, riff });

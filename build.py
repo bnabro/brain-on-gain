@@ -20,7 +20,7 @@ from engine.sim import CIRCUITS, ROOT, WORK
 CIRCUIT, RIFFS = "tube-screamer", ["lead", "chords"]
 SCOPE = dict(riff="lead", start=.9745, seconds=.014)
 DIST = ROOT / "dist"
-PAGES = ["ts-tone"]  # circuits the browser solves from their circuit.yaml
+PAGES = ["tube-screamer", "ts-tone"]  # circuits the browser solves from their circuit.yaml
 VOLT = 16384        # the clipped riffs are stored as 16-bit numbers with this many per volt
 
 

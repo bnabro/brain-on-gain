@@ -1,8 +1,18 @@
 {
-const $ = (id) => document.getElementById(id), S = self.Solver, Y = "#ffe14d", L = "#fff", OLD = "#ff9d94";
+const $ = (id) => document.getElementById(id), S = self.Sound, P = self.Pedal, Y = "#ffe14d", L = "#fff", OLD = "#ff9d94";
 const RIFFS = { lead: { name: "Lead riff", at: 0.9745 }, chords: { name: "Chords", at: 2.75 } };
 const VIEW = 0.014; // seconds of wave on screen
-const values = { ...S.STOCK };            // what the visitor has dialed in, kept between steps
+const values = { ...P.STOCK };            // what the visitor has dialed in, kept between steps
+// The pedal itself, from circuits/tube-screamer/circuit.yaml. Sound and curves wait for it.
+let pedal = null;
+const pedalReady = fetch("circuits/tube-screamer.json").then((r) => { if (!r.ok) throw Error(r.status); return r.json(); })
+  .then((doc) => { pedal = doc; worker.postMessage({ doc }); drawScreens(); readout(); });
+const CURVE = Array.from({ length: 81 }, (_, i) => 60 * Math.pow(200, i / 80)), NOTES = [82, 330];
+const gain = (p, f) => { // boost of the clipping stage at pitch f (1 until the circuit has loaded)
+  if (!pedal) return 1;
+  const at = CURVE.indexOf(f);
+  return at >= 0 ? P.gains(pedal, p, CURVE)[at] : P.gains(pedal, p, NOTES)[NOTES.indexOf(f)];
+};
 const fitted = { cg: true, cf: true, tone: true }; // parts can be taken out in the last step
 const added = new Set(["signal"]), entered = new Set(), guesses = {};
 let step = 0, riff = "lead", side = "with", real = false, fresh = "";
@@ -19,7 +29,7 @@ function current() {
   return build(has, values);
 }
 function other() { // the version to compare against
-  if (now().free) return { ...S.STOCK, input: values.input };
+  if (now().free) return { ...P.STOCK, input: values.input };
   return step && isAdded() ? build(LESSON[step - 1].has, values) : null;
 }
 
@@ -58,7 +68,7 @@ async function pump() {
   if (!which) return;
   busy = true;
   const want = riff;
-  try { await (loads[want] ??= loadRiff(want)); } catch { 
+  try { await pedalReady; await (loads[want] ??= loadRiff(want)); } catch { 
     busy = false; delete loads[want];
     if (on) { stop(); drawPlayer(); }
     return say("The riff couldn't load. Check your connection, then press Play to try again.");
@@ -66,7 +76,9 @@ async function pump() {
   const job = waiting[which];
   if (!job || riff !== want) { busy = false; return pump(); }
   delete waiting[which];
+  const slow = setTimeout(() => say("Updating the sound…"), 400); // the old version keeps playing meanwhile
   worker.onmessage = ({ data }) => {
+    clearTimeout(slow);
     busy = false;
     result[which] = { ...data, p: job.p };
     if (on) { swap(which); mix(); }
@@ -189,7 +201,7 @@ function drawCurve() {
   const svg = $("curve"), W = svg.clientWidth || 400, H = svg.clientHeight || 190, l = 44, bot = H - 24;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const x = (f) => l + (Math.log(f / 60) / Math.log(12000 / 60)) * (W - l - 8), y = (g) => bot - (Math.log(g) / Math.log(600)) * (bot - 10);
-  const path = (p) => { let d = ""; for (let i = 0; i <= 80; i++) { const f = 60 * Math.pow(200, i / 80); d += (i ? "L" : "M") + x(f).toFixed(1) + " " + y(S.gain(p, f)).toFixed(1); } return d; };
+  const path = (p) => { let d = ""; for (let i = 0; i <= 80; i++) { const f = 60 * Math.pow(200, i / 80); d += (i ? "L" : "M") + x(f).toFixed(1) + " " + y(gain(p, CURVE[i])).toFixed(1); } return d; };
   let s = "";
   for (const g of [1, 10, 100]) s += ln(`M${l} ${y(g)}H${W - 8}`, "#ffffff44", 1) + tx(l - 6, y(g) + 5, g + "×", "#ffd9d6", "end", 13);
   for (const [f, t, a] of [[82, "Low E", "start"], [330, "High E", "middle"], [5000, "Pick attack", "middle"]]) s += ln(`M${x(f)} 10V${bot}`, "#ffffff44", 1, 'stroke-dasharray="3 5"') + tx(x(f) - (a === "start" ? 8 : 0), H - 6, t, "#ffd9d6", a, 13);
@@ -221,7 +233,7 @@ function readout() {
   if (!box || !now().now) return;
   const p = { ...current() }, peak = result.with?.p && result.with.key === riff + JSON.stringify(p) ? result.with.peak : null;
   if (now().id === "clip" && peak == null) return; // wait for the fresh number
-  box.innerHTML = `<span class="tag">Right now:</span> ` + now().now({ p, peak, gain: (f) => S.gain(p, f) });
+  box.innerHTML = `<span class="tag">Right now:</span> ` + now().now({ p, peak, gain: (f) => gain(p, f) });
 }
 
 function drawPanel() {
@@ -282,7 +294,7 @@ document.addEventListener("click", (e) => {
   if (d.side) { side = d.side; mix(); drawPlayer(); }
   if (d.diode) { values.diodes = d.diode; document.querySelectorAll("[data-diode]").forEach((x) => x.setAttribute("aria-pressed", x === b)); update(); }
   if (d.recipe) {
-    Object.assign(values, { ...S.STOCK, input: values.input }, RECIPES[d.recipe][2]);
+    Object.assign(values, { ...P.STOCK, input: values.input }, RECIPES[d.recipe][2]);
     for (const k in fitted) fitted[k] = true;
     side = "with"; drawPanel(); drawPlayer(); update();
   }
