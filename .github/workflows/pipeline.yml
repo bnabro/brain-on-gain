@@ -1,0 +1,63 @@
+name: Pipeline
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sound:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y ngspice ffmpeg
+      - run: pip install -r requirements.txt
+      - name: Circuit accuracy and sound regression
+        run: python3 -m pytest -q
+      - name: Render the site
+        run: python3 build.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: dist/
+          if-no-files-found: error
+
+  infra:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform fmt -check
+      - run: terraform init -backend=false
+      - run: terraform validate
+
+  # Ships the exact build that passed the checks, only from main, and only
+  # once the repository variables from the Terraform outputs are set.
+  deploy:
+    needs: [sound, infra]
+    if: github.event_name == 'push' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    concurrency: deploy
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: dist
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-2
+      - run: aws s3 sync dist "s3://${{ vars.SITE_BUCKET }}" --delete
+      - run: aws cloudfront create-invalidation --distribution-id "${{ vars.DISTRIBUTION_ID }}" --paths "/*"
