@@ -13,10 +13,10 @@ pre-rendered comparison page is still there at `/quick.html`.
 
 | Folder | Holds |
 |---|---|
-| `circuits/` | One folder per lesson: the circuit (`stage.cir`), its part swaps and text (`lesson.json`). Shared part models in `parts.lib` |
-| `engine/` | Runs circuits, matches loudness |
+| `circuits/` | One folder per circuit. New circuits are a `circuit.yaml` (see below). The original overdrive is still `stage.cir` and `lesson.json`, with models in `parts.lib` |
+| `engine/` | Reads circuit files, runs ngspice, matches loudness |
 | `samples/` | Dry guitar recordings and their credits |
-| `site/` | The guided builder: what it says (`lesson.js`), the circuit solver (`solver.js`, run by `worker.js`) and the interface (`app.js`). `quick.html` is the original page |
+| `site/` | The guided builder: what it says (`lesson.js`), the circuit solver (`solver.js`, run by `worker.js`) and the interface (`app.js`). `quick.html` is the original page. `tone.html` opens up the tone knob, solved from its `circuit.yaml` by `circuit.js` |
 | `tests/` | The quality gate, and the reference sound it compares against |
 | `infra/` | Terraform: private S3 bucket, CloudFront, GitHub deploy role |
 | `dist/` | The finished site. Generated, never committed |
@@ -42,7 +42,9 @@ A pull request cannot pass unless:
 3. every part swap sounds the same as the saved reference within 1%,
 4. the browser's solver matches ngspice within 3% at 13 settings, including
    extreme values and no clipping diodes,
-5. every step of the site makes sound when a real browser clicks through it.
+5. every step of the site makes sound when a real browser clicks through it,
+6. for every `circuit.yaml`, ngspice and the browser agree within 0.05 dB, including
+   redesigned values, and every part says what it is and why it's there.
 
 If you meant to change the sound, listen to it, then run
 `python3 -m tests.update_reference` and commit the new reference.
@@ -74,10 +76,24 @@ Here it blocks a pull request that changed one capacitor from 47 to 56 nF:
 
 Infrastructure changes are applied by hand. The pipeline only checks them.
 
-## Adding a lesson
+## Describing a circuit
 
-Add `circuits/<name>/stage.cir` and `lesson.json`. The build, page and tests
-currently cover one lesson, so extend those when the second one arrives.
+Each circuit is one file, `circuits/<name>/circuit.yaml`, and everything else reads
+from it: the lesson's drawing labels and explanations, the curve, the sound in the
+browser (`site/circuit.js`) and the ngspice netlist (`engine/circuit.py`).
+
+    R7:
+      kind: resistor
+      value: 1k
+      pins: [in, a]
+      name: Treble-cut resistor
+      why: With C5, forms the fixed filter that turns down everything above about 720 Hz.
+
+Parts can be resistors, capacitors, pots (`pins: [end, wiper, end]` and a `position`),
+batteries, fixed sources, one input and op amps (models in `circuits/models.yaml`).
+The tests catch unconnected pins, unknown parts and missing explanations.
+
+Diodes are next, so the overdrive's clipping stage can move onto this format too.
 
 ## Credits
 

@@ -1,0 +1,113 @@
+title: Tube Screamer tone control
+about: >
+  The last section of a Tube Screamer style overdrive. It comes after the distortion,
+  so it shapes the grit the clipping stage made. One fixed filter turns the treble down,
+  and the tone knob decides how much of it the op amp puts back.
+
+# Every part has: kind, value, pins (the points it connects to), a name and why it is there.
+# "gnd" is ground: 0 volts, the point every voltage is measured from.
+parts:
+  BAT:
+    kind: battery
+    value: 9
+    pins: [vcc, gnd]
+    name: 9 V battery
+    why: Powers the op amp.
+
+  BIAS:
+    kind: source
+    value: 4.5
+    pins: [vref, gnd]
+    name: Half-battery reference
+    why: >
+      A battery only pushes one way, but a guitar signal swings both ways. So the
+      signal rides on 4.5 V, halfway up the battery, with room to swing up and down.
+      On the real pedal this comes from two equal resistors across the battery.
+
+  IN:
+    kind: input
+    pins: [in, vref]
+    name: Signal from the clipping stage
+    why: The distorted guitar, riding on the 4.5 V reference.
+
+  R7:
+    kind: resistor
+    value: 1k
+    pins: [in, a]
+    name: Treble-cut resistor
+    why: With C5, forms the fixed filter that turns down everything above about 720 Hz.
+
+  C5:
+    kind: capacitor
+    value: 220n
+    pins: [a, gnd]
+    name: Treble-cut capacitor
+    why: >
+      Fast wiggles (high notes) pass through a capacitor easily, so this drains the
+      treble to ground. Slow ones (low notes) can't, so they carry on.
+
+  R8:
+    kind: resistor
+    value: 10k
+    pins: [a, vref]
+    name: Bias resistor
+    why: Holds the op amp's input at 4.5 V so the signal stays centred.
+
+  TONE:
+    kind: pot
+    value: 20k
+    pins: [a, w, b]        # one end, the wiper, the other end
+    position: 0.5          # 0 = wiper at the first pin, 1 = wiper at the last
+    name: Tone knob
+    why: >
+      A 20k resistor track with a contact (the wiper) that slides along it. The wiper
+      splits the track into two resistors that always add up to 20k. Turning the knob
+      moves the treble drain from the op amp's input side (darker) to its feedback side
+      (brighter).
+    knob: { label: Tone, low: Dark, high: Bright }
+
+  R9:
+    kind: resistor
+    value: 220
+    pins: [w, d]
+    name: Drain resistor
+    why: Sets how much treble the knob can take away or put back, and keeps the op amp stable.
+
+  C6:
+    kind: capacitor
+    value: 220n
+    pins: [d, gnd]
+    name: Drain capacitor
+    why: Lets only treble through to ground, so the knob only touches the high end.
+
+  U2:
+    kind: opamp
+    model: "4558"
+    pins: { plus: a, minus: b, out: o, power: vcc }
+    name: Op amp
+    why: >
+      Pushes its output wherever it has to so its two inputs match. Whatever is drained
+      from its minus input, it has to make up for by boosting.
+
+  R11:
+    kind: resistor
+    value: 1k
+    pins: [o, b]
+    name: Feedback resistor
+    why: Feeds the output back to the minus input, so the op amp copies its plus input.
+
+  C7:
+    kind: capacitor
+    value: 1u
+    pins: [o, out]
+    name: Output capacitor
+    why: Blocks the 4.5 V so only the guitar signal leaves the pedal.
+
+  RV:
+    kind: resistor
+    value: 100k
+    pins: [out, gnd]
+    name: Output resistor
+    why: Stands in for the volume knob and the next thing in your chain.
+
+output: out

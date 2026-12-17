@@ -18,6 +18,12 @@ def run(circuit, tag, source, analysis, vectors, diodes="CLIP_SI", params=None):
         text, found = re.subn(rf"(?m)^(\.param\b.*?\b{name}=)\S+", rf"\g<1>{value}", text, count=1)
         if not found:
             raise ValueError(f"{circuit} has no parameter {name}")
+    return run_text(text, tag, analysis, vectors)
+
+
+def run_text(text, tag, analysis, vectors):
+    """Simulate a netlist given as text. Same return value as run()."""
+    WORK.mkdir(exist_ok=True)
     out = WORK / f"{tag}.raw"
     out.unlink(missing_ok=True)
     text += "\n".join([

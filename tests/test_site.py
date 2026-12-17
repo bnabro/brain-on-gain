@@ -128,3 +128,27 @@ def test_phone(browser, site):
 
 def test_page_shows_its_version(page):
     assert re.match(r"Version ([0-9a-f]{7}|unknown).*, built .*\d{4}", page.inner_text("#version"))
+
+
+def test_tone_lesson_makes_sound_on_every_step(page, site):
+    page.goto(site + "tone.html", wait_until="domcontentloaded")
+    page.click("#play")
+    hear(page, "tone lesson, the knob")
+    for step in ("cut", "drain", "end", "design"):
+        page.click(f"#s-{step}")
+        hear(page, f"tone lesson, {step}")
+        page.click("#ab-without")
+        hear(page, f"tone lesson, {step}, compared")
+        page.click("#ab-with")
+    page.fill("#c-TONE-track", "0")
+    page.dispatch_event("#c-TONE-track", "input")
+    assert "1k track" in page.inner_html("#circuit")
+    hear(page, "tone lesson, smallest track")
+
+
+def test_tone_lesson_text_comes_from_the_circuit_file(page, site):
+    page.goto(site + "tone.html", wait_until="domcontentloaded")
+    page.click("#s-end")
+    assert "8.5 dB" in page.inner_text("#now")  # turning from 9 to 10, worked out live from the stock parts
+    page.click('[data-id="C5"].part')
+    assert "Treble-cut capacitor" in page.inner_text("#tip")

@@ -53,6 +53,7 @@ summary::before{content:"+";width:22px;color:var(--hot)}details[open] summary::b
 .next{display:flex;gap:10px;margin:18px 0 28px;flex-wrap:wrap}
 .recipe{display:block;width:100%;text-align:left;margin-top:8px}.recipe span{display:block;font-weight:400;font-size:15px}
 .free .ctl{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}.free .ctl:first-child{border:0;margin:0;padding:0}
+header a{color:var(--hot)}
 footer{font-size:14px;color:var(--soft);padding-top:18px;padding-bottom:40px}footer p{max-width:90ch}footer a{color:var(--hot)}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);gap:8px}#player{position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 0;margin:0}#scope,#curve{height:150px}#steps button{padding:6px 10px}}
 @media(prefers-reduced-motion:no-preference){.fresh{animation:drop .5s ease-out}@keyframes drop{from{opacity:0;transform:translateY(-14px)}}}

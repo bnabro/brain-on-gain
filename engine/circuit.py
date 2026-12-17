@@ -1,0 +1,188 @@
+"""Read a circuit file (circuits/<name>/circuit.yaml), check it, and turn it into
+the forms the rest of the project uses: an ngspice netlist and JSON for the browser.
+
+One file per circuit is the single description. Lessons, the browser solver and
+ngspice all read from it, so they can't drift apart."""
+import json
+import re
+from pathlib import Path
+
+import yaml
+
+CIRCUITS = Path(__file__).resolve().parent.parent / "circuits"
+GROUND = "gnd"
+SUFFIX = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6}
+
+# kind: the pins it must have, in order (a dict for parts with named pins)
+KINDS = {
+    "resistor": 2, "capacitor": 2, "battery": 2, "source": 2, "input": 2,
+    "pot": 3,
+    "opamp": ("plus", "minus", "out", "power"),
+}
+NEEDS_VALUE = {"resistor", "capacitor", "battery", "source", "pot"}
+SMALLEST_OHMS = 1  # a pot turned all the way still has about an ohm of contact
+
+
+class CircuitError(ValueError):
+    pass
+
+
+def number(value):
+    """'4.7k' -> 4700.0, '220n' -> 2.2e-07, 9 -> 9.0"""
+    if isinstance(value, (int, float)):
+        return float(value)
+    match = re.fullmatch(r"\s*([0-9.]+(?:e[-+]?\d+)?)\s*([pnuµmkM]?)\s*", str(value))
+    if not match:
+        raise CircuitError(f"can't read {value!r} as a number")
+    return float(match[1]) * SUFFIX.get(match[2], 1)
+
+
+def load(name):
+    return check(yaml.safe_load((CIRCUITS / name / "circuit.yaml").read_text()))
+
+
+def models():
+    return yaml.safe_load((CIRCUITS / "models.yaml").read_text())
+
+
+def check(doc):
+    """Catch the mistakes that would otherwise show up as a baffling simulator error."""
+    parts = doc.get("parts") or {}
+    if not parts:
+        raise CircuitError("the circuit has no parts")
+    library = models()
+    seen = {}
+    for pid, p in parts.items():
+        kind = p.get("kind")
+        if kind not in KINDS:
+            raise CircuitError(f"{pid}: unknown kind {kind!r}; use one of {', '.join(KINDS)}")
+        want, pins = KINDS[kind], p.get("pins")
+        if isinstance(want, int):
+            if not isinstance(pins, list) or len(pins) != want:
+                raise CircuitError(f"{pid}: a {kind} needs a list of {want} pins")
+            nodes = pins
+        else:
+            if not isinstance(pins, dict) or set(pins) != set(want):
+                raise CircuitError(f"{pid}: a {kind} needs pins named {', '.join(want)}")
+            nodes = list(pins.values())
+        if kind in NEEDS_VALUE:
+            if "value" not in p:
+                raise CircuitError(f"{pid}: a {kind} needs a value")
+            if number(p["value"]) <= 0 and kind not in ("source",):
+                raise CircuitError(f"{pid}: value must be more than zero")
+        if kind == "pot" and not 0 <= float(p.get("position", 0.5)) <= 1:
+            raise CircuitError(f"{pid}: position must be between 0 and 1")
+        if kind == "opamp" and str(p.get("model")) not in library["opamp"]:
+            raise CircuitError(f"{pid}: no op amp model {p.get('model')!r} in models.yaml")
+        for n in nodes:
+            if not re.fullmatch(r"[a-z][a-z0-9_]*", str(n)):
+                raise CircuitError(f"{pid}: pin name {n!r} should be lowercase letters, digits and _")
+            seen.setdefault(n, []).append(pid)
+    if GROUND not in seen:
+        raise CircuitError("nothing connects to gnd")
+    loose = {n: who for n, who in seen.items() if len(who) < 2}
+    if loose:
+        raise CircuitError("these points only touch one part, so nothing flows through them: "
+                           + ", ".join(f"{n} ({who[0]})" for n, who in loose.items()))
+    if sum(p["kind"] == "input" for p in parts.values()) != 1:
+        raise CircuitError("the circuit needs exactly one input")
+    if doc.get("output") not in seen:
+        raise CircuitError("output must name a point in the circuit")
+    return doc
+
+
+def settings(doc, changes=None):
+    """Part values and knob positions, with any changes applied. {"R7": 1000.0, "TONE": 0.5, ...}
+    A knob's track is "<knob>.track"."""
+    out = {}
+    for pid, p in doc["parts"].items():
+        if p["kind"] == "pot":
+            out[pid] = float(p.get("position", 0.5))
+            out[pid + ".track"] = number(p["value"])
+        elif "value" in p:
+            out[pid] = number(p["value"])
+    for pid, v in (changes or {}).items():
+        if pid not in out:
+            raise CircuitError(f"there is no part called {pid}")
+        out[pid] = number(v)
+    return out
+
+
+def pot_halves(total, position):
+    """A pot is two resistors in a row that always add up to the track: one end to the wiper, wiper to the other end."""
+    return max(total * position, SMALLEST_OHMS), max(total * (1 - position), SMALLEST_OHMS)
+
+
+def netlist(doc, changes=None, source="", title=None):
+    """The circuit as ngspice text. `source` replaces the input with a real signal source."""
+    v = settings(doc, changes)
+    lib = models()["opamp"]
+    node = lambda n: "0" if n == GROUND else n
+    lines = [f"* {title or doc.get('title', 'circuit')} (generated from circuit.yaml)"]
+    used = set()
+    for pid, p in doc["parts"].items():
+        k, pins = p["kind"], p["pins"]
+        if k == "resistor":
+            lines.append(f"R{pid} {node(pins[0])} {node(pins[1])} {v[pid]:.9g}")
+        elif k == "capacitor":
+            lines.append(f"C{pid} {node(pins[0])} {node(pins[1])} {v[pid]:.9g}")
+        elif k in ("battery", "source"):
+            lines.append(f"V{pid} {node(pins[0])} {node(pins[1])} DC {v[pid]:.9g}")
+        elif k == "input":
+            lines.append(source.replace("IN+", node(pins[0])).replace("IN-", node(pins[1]))
+                         if source else f"V{pid} {node(pins[0])} {node(pins[1])} DC 0 AC 1")
+        elif k == "pot":
+            one, two = pot_halves(v[pid + ".track"], v[pid])
+            lines.append(f"R{pid}_1 {node(pins[0])} {node(pins[1])} {one:.9g}")
+            lines.append(f"R{pid}_2 {node(pins[1])} {node(pins[2])} {two:.9g}")
+        elif k == "opamp":
+            m = str(p["model"])
+            used.add(m)
+            lines.append(f"X{pid} {node(pins['plus'])} {node(pins['minus'])} {node(pins['power'])} {node(pins['out'])} OPAMP_{m}")
+    for m in sorted(used):
+        lines += opamp_subckt(m, lib[m])
+    return "\n".join(lines) + "\n"
+
+
+def opamp_parts(model):
+    """The op amp model as plain numbers: an input resistor, a current set by the input
+    difference, one slow internal pole, and an output buffer. Shared with the browser."""
+    gain = 10 ** (model["gain_db"] / 20)
+    cc = 30e-12
+    gm = 2 * 3.141592653589793 * model["bandwidth_hz"] * cc
+    return {"rin": float(model["input_ohms"]), "gm": gm, "rp": gain / gm, "cc": cc,
+            "ro": float(model["output_ohms"]), "headroom": float(model["headroom_v"])}
+
+
+def opamp_subckt(name, model):
+    """The same model in ngspice. Inside the supply rails it is exactly what the browser solves."""
+    o = opamp_parts(model)
+    return [f".subckt OPAMP_{name} inp inn vcc out",
+            f"Rin inp inn {o['rin']:.9g}",
+            f"G1 0 x inp inn {o['gm']:.9g}",
+            f"Rp x 0 {o['rp']:.9g}",
+            f"Cc x 0 {o['cc']:.9g}",
+            "Eo o1 0 x 0 1",
+            f"Ro o1 out {o['ro']:.9g}",
+            ".ends"]
+
+
+def for_browser(doc):
+    """Everything the site needs, with values as plain numbers and models filled in."""
+    lib = models()["opamp"]
+    parts = {}
+    for pid, p in doc["parts"].items():
+        q = {k: p[k] for k in ("kind", "pins", "name", "why", "knob") if k in p}
+        if "value" in p:
+            q["value"] = number(p["value"])
+        if p["kind"] == "pot":
+            q["position"] = float(p.get("position", 0.5))
+        if p["kind"] == "opamp":
+            q["model"] = opamp_parts(lib[str(p["model"])])
+        parts[pid] = q
+    return {"title": doc.get("title", ""), "about": doc.get("about", ""), "output": doc["output"], "parts": parts}
+
+
+if __name__ == "__main__":
+    import sys
+    print(json.dumps(for_browser(load(sys.argv[1])), indent=1))

@@ -1,21 +1,27 @@
 """Write the finished site to dist/.
 
 index.html is the guided builder, which solves the circuit in the browser.
+tone.html opens up the tone knob, solving circuits/ts-tone/circuit.yaml in the browser.
 quick.html is the original comparison page, rendered here with ngspice."""
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import numpy as np
 from scipy.io import wavfile
+from engine import circuit
 from engine.mix import finish
 from engine.render import INPUT_PEAK, RATE, dry, lesson, render
-from engine.sim import ROOT
+from engine.sim import CIRCUITS, ROOT, WORK
 
 CIRCUIT, RIFFS = "tube-screamer", ["lead", "chords"]
 SCOPE = dict(riff="lead", start=.9745, seconds=.014)
 DIST = ROOT / "dist"
+PAGES = ["ts-tone"]  # circuits the browser solves from their circuit.yaml
+VOLT = 16384        # the clipped riffs are stored as 16-bit numbers with this many per volt
 
 
 def mp3(x, path):
@@ -32,17 +38,38 @@ def version():
     return (git("rev-parse", "HEAD")[:7] or "unknown") + (" plus local changes" if git("status", "--porcelain") else "")
 
 
+def clipped(riff):
+    """The stock clipping stage's output for a riff, in volts. Kept between builds, since ngspice takes a while."""
+    inputs = [CIRCUITS / CIRCUIT / "stage.cir", CIRCUITS / "parts.lib", ROOT / "samples" / f"{riff}.wav",
+              ROOT / "engine" / "render.py", ROOT / "engine" / "sim.py"]
+    key = hashlib.sha256(b"".join(p.read_bytes() for p in inputs)).hexdigest()[:16]
+    saved = WORK / f"clipped_{riff}_{key}.npy"
+    if not saved.exists():
+        WORK.mkdir(exist_ok=True)
+        np.save(saved, render(CIRCUIT, {"id": "stock_clipped"}, riff)[0])
+    return np.load(saved)
+
+
 def guided(dist):
-    """The guided builder: static files, the dry riffs, and a version stamp."""
+    """The browser-solved pages: static files, riffs, circuits, and a version stamp."""
     shutil.copytree(ROOT / "site", dist)
     (dist / "audio").mkdir()
+    (dist / "circuits").mkdir()
     for riff in RIFFS:
         wavfile.write(dist / "audio" / f"{riff}.wav", RATE, (dry(riff) / INPUT_PEAK * 32000).astype("<i2"))
-    page = (dist / "index.html").read_text()
-    for mark, value in (("{{COMMIT}}", version()), ("{{BUILT}}", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"))):
-        assert mark in page
-        page = page.replace(mark, value)
-    (dist / "index.html").write_text(page)
+    with ThreadPoolExecutor() as pool:
+        for riff, x in zip(RIFFS, pool.map(clipped, RIFFS)):
+            assert abs(x).max() < 32767 / VOLT, "the clipped riff is too big to store"
+            wavfile.write(dist / "audio" / f"{riff}_clip.wav", RATE, np.round(x * VOLT).astype("<i2"))
+    for name in PAGES:
+        (dist / "circuits" / f"{name}.json").write_text(json.dumps(circuit.for_browser(circuit.load(name))))
+    stamp = (("{{COMMIT}}", version()), ("{{BUILT}}", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")))
+    for page in ("index.html", "tone.html"):
+        text = (dist / page).read_text()
+        for mark, value in stamp:
+            assert mark in text
+            text = text.replace(mark, value)
+        (dist / page).write_text(text)
 
 
 def main():

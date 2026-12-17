@@ -1,0 +1,11 @@
+# Models for parts that are more than a single value.
+# The numbers match circuits/parts.lib, which the older ngspice files use.
+
+opamp:
+  "4558":
+    about: A dual op amp found in many classic pedals.
+    gain_db: 100            # boost with no feedback, at DC
+    bandwidth_hz: 3.0e+6    # gain falls to 1 at this frequency
+    input_ohms: 5.0e+6      # between the two inputs
+    output_ohms: 75
+    headroom_v: 1.5         # the output can't get closer than this to either supply rail
