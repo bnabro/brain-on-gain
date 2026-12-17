@@ -1,8 +1,8 @@
 # Your Brain on Gain
 
-**[Try it live](https://d1b4llcmxtvwjd.cloudfront.net)**
+**[Try it live](https://brainongain.com)**
 
-[![Swapping the diodes for LEDs makes the clipped wave taller](docs/site.png)](https://d1b4llcmxtvwjd.cloudfront.net)
+[![Swapping the diodes for LEDs makes the clipped wave taller](docs/site.png)](https://brainongain.com)
 
 Build a guitar overdrive pedal one part at a time, hear what each part does to a
 real riff, and learn why. Written for people who have never seen a schematic.

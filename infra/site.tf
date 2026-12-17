@@ -32,6 +32,8 @@ resource "aws_cloudfront_distribution" "site" {
   comment             = "brain-on-gain"
   default_root_object = "index.html"
   price_class         = "PriceClass_100"
+  is_ipv6_enabled     = true
+  aliases             = [var.domain, "www.${var.domain}"]
 
   origin {
     origin_id                = "site"
@@ -47,6 +49,11 @@ resource "aws_cloudfront_distribution" "site" {
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
     response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.www.arn
+    }
   }
 
   restrictions {
@@ -56,7 +63,9 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
+    acm_certificate_arn      = aws_acm_certificate_validation.site.certificate_arn
+    minimum_protocol_version = "TLSv1.2_2021"
+    ssl_support_method       = "sni-only"
   }
 }
 

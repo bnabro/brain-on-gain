@@ -1,5 +1,10 @@
 output "site_url" {
-  value = "https://${aws_cloudfront_distribution.site.domain_name}"
+  value = "https://${var.domain}"
+}
+
+output "name_servers" {
+  description = "Set these as the domain's name servers at the registrar"
+  value       = aws_route53_zone.site.name_servers
 }
 
 output "AWS_ROLE_ARN" {
