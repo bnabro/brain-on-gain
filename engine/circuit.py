@@ -17,6 +17,7 @@ SUFFIX = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3, "k": 1e3, "M"
 KINDS = {
     "resistor": 2, "capacitor": 2, "battery": 2, "source": 2, "input": 2,
     "pot": 3,
+    "diode": 2,  # [anode, cathode]: current flows from the first to the second
     "opamp": ("plus", "minus", "out", "power"),
 }
 NEEDS_VALUE = {"resistor", "capacitor", "battery", "source", "pot"}
@@ -74,6 +75,9 @@ def check(doc):
             raise CircuitError(f"{pid}: position must be between 0 and 1")
         if kind == "opamp" and str(p.get("model")) not in library["opamp"]:
             raise CircuitError(f"{pid}: no op amp model {p.get('model')!r} in models.yaml")
+        if kind == "diode" and str(p.get("model")) not in library["diode"]:
+            raise CircuitError(f"{pid}: no diode model {p.get('model')!r} in models.yaml; "
+                               f"use one of {', '.join(library['diode'])}")
         for n in nodes:
             if not re.fullmatch(r"[a-z][a-z0-9_]*", str(n)):
                 raise CircuitError(f"{pid}: pin name {n!r} should be lowercase letters, digits and _")
@@ -116,10 +120,11 @@ def pot_halves(total, position):
 def netlist(doc, changes=None, source="", title=None):
     """The circuit as ngspice text. `source` replaces the input with a real signal source."""
     v = settings(doc, changes)
-    lib = models()["opamp"]
+    library = models()
+    lib = library["opamp"]
     node = lambda n: "0" if n == GROUND else n
     lines = [f"* {title or doc.get('title', 'circuit')} (generated from circuit.yaml)"]
-    used = set()
+    used, diodes = set(), set()
     for pid, p in doc["parts"].items():
         k, pins = p["kind"], p["pins"]
         if k == "resistor":
@@ -133,15 +138,34 @@ def netlist(doc, changes=None, source="", title=None):
                          if source else f"V{pid} {node(pins[0])} {node(pins[1])} DC 0 AC 1")
         elif k == "pot":
             one, two = pot_halves(v[pid + ".track"], v[pid])
-            lines.append(f"R{pid}_1 {node(pins[0])} {node(pins[1])} {one:.9g}")
-            lines.append(f"R{pid}_2 {node(pins[1])} {node(pins[2])} {two:.9g}")
+            if pins[0] != pins[1]:  # a pot with its wiper tied to one end is a single variable resistor
+                lines.append(f"R{pid}_1 {node(pins[0])} {node(pins[1])} {one:.9g}")
+            if pins[1] != pins[2]:
+                lines.append(f"R{pid}_2 {node(pins[1])} {node(pins[2])} {two:.9g}")
+        elif k == "diode":
+            m = str(p["model"])
+            diodes.add(m)
+            lines.append(f"D{pid} {node(pins[0])} {node(pins[1])} {diode_name(m)}")
         elif k == "opamp":
             m = str(p["model"])
             used.add(m)
             lines.append(f"X{pid} {node(pins['plus'])} {node(pins['minus'])} {node(pins['power'])} {node(pins['out'])} OPAMP_{m}")
+    for m in sorted(diodes):
+        lines.append(diode_model(m, library["diode"][m]))
     for m in sorted(used):
         lines += opamp_subckt(m, lib[m])
     return "\n".join(lines) + "\n"
+
+
+def diode_name(model):
+    return "D_" + re.sub(r"\W", "_", model)
+
+
+def diode_model(name, m):
+    extra = "".join(f" {key}={m[key]:.6g}" for key, spice in (("m", "M"), ("tt", "tt")) if key in m)
+    extra = extra.replace(" m=", " M=")
+    return (f".model {diode_name(name)} D(Is={m['is']:.6g} N={m['n']:.6g} Rs={m['rs']:.6g} "
+            f"Cjo={m['cjo']:.6g}{extra})")
 
 
 def opamp_parts(model):
@@ -151,36 +175,48 @@ def opamp_parts(model):
     cc = 30e-12
     gm = 2 * 3.141592653589793 * model["bandwidth_hz"] * cc
     return {"rin": float(model["input_ohms"]), "gm": gm, "rp": gain / gm, "cc": cc,
-            "ro": float(model["output_ohms"]), "headroom": float(model["headroom_v"])}
+            "ro": float(model["output_ohms"]), "headroom": float(model["headroom_v"]),
+            "imax": float(model["slew_v_per_us"]) * 1e6 * cc}
 
 
 def opamp_subckt(name, model):
-    """The same model in ngspice. Inside the supply rails it is exactly what the browser solves."""
+    """The same model in ngspice, and the same as OPAMP4558 in parts.lib: a speed limit on the
+    input stage, and diodes that stop the output short of each supply rail."""
     o = opamp_parts(model)
     return [f".subckt OPAMP_{name} inp inn vcc out",
             f"Rin inp inn {o['rin']:.9g}",
-            f"G1 0 x inp inn {o['gm']:.9g}",
+            f"B1 0 x I = {o['imax']:.9g}*tanh({o['gm']:.9g}*(V(inp)-V(inn))/{o['imax']:.9g})",
             f"Rp x 0 {o['rp']:.9g}",
             f"Cc x 0 {o['cc']:.9g}",
+            f"Vh vcc hi {o['headroom']:.9g}",
+            f"Vl lo 0 {o['headroom']:.9g}",
+            "Dh x hi D_RAIL",
+            "Dl lo x D_RAIL",
             "Eo o1 0 x 0 1",
             f"Ro o1 out {o['ro']:.9g}",
-            ".ends"]
+            ".ends",
+            ".model D_RAIL D(Is=1e-12 N=0.5 Rs=1)"]
 
 
 def for_browser(doc):
     """Everything the site needs, with values as plain numbers and models filled in."""
-    lib = models()["opamp"]
+    library = models()
+    lib = library["opamp"]
+    diodes = {name: {k: (float(v) if not isinstance(v, str) else v) for k, v in m.items()} for name, m in library["diode"].items()}
     parts = {}
     for pid, p in doc["parts"].items():
-        q = {k: p[k] for k in ("kind", "pins", "name", "why", "knob") if k in p}
+        q = {k: p[k] for k in ("kind", "pins", "name", "why", "knob", "group") if k in p}
         if "value" in p:
             q["value"] = number(p["value"])
         if p["kind"] == "pot":
             q["position"] = float(p.get("position", 0.5))
         if p["kind"] == "opamp":
             q["model"] = opamp_parts(lib[str(p["model"])])
+        if p["kind"] == "diode":
+            q["model"] = {"name": str(p["model"]), **diodes[str(p["model"])]}
         parts[pid] = q
-    return {"title": doc.get("title", ""), "about": doc.get("about", ""), "output": doc["output"], "parts": parts}
+    return {"title": doc.get("title", ""), "about": doc.get("about", ""), "output": doc["output"], "parts": parts,
+            "diodes": {name: {"name": name, **m} for name, m in diodes.items()}}
 
 
 if __name__ == "__main__":

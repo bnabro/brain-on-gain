@@ -1,63 +1,99 @@
 /* Solves any circuit described by a circuit.yaml file (sent here as JSON by build.py).
+   Parts: resistors, capacitors, knobs (pots), batteries, fixed sources, one input, op amps and diodes.
    Settings: a part's id sets its value, or a knob's position from 0 to 1. "<knob>.track" sets a knob's track.
-   Works for resistors, capacitors, knobs (pots), batteries, fixed sources, one input and op amps.
-   Diodes come next.
 
-   This is nodal analysis, the same method ngspice uses: write one equation per point in the
-   circuit saying the currents into it add up to zero, then solve them all together.
+   This is nodal analysis, the same method ngspice uses: one equation per point in the circuit,
+   saying the currents into it add up to zero. Most parts are linear, so their equations are
+   solved once up front. Each time step then only has to find the few nonlinear currents
+   (diodes, and the op amp's speed and supply limits) with Newton's method.
    The tests compare the results with ngspice, so change it with care. */
 (function (root) {
-  const GROUND = "gnd", SMALLEST_OHMS = 1;
+  const GROUND = "gnd", SMALLEST_OHMS = 1, VT = 0.025865, GMIN = 1e-12;
+  const RAIL_DIODE = { is: 1e-12, n: 0.5, rs: 1, cjo: 0 }; // how sharply an op amp's output stops at its limit
 
-  // Turn the parts into the simplest pieces: resistors, capacitors, voltage sources, and
-  // "a current that depends on another voltage" (how an op amp is modelled).
+  // Each law writes the current at voltage v, and how fast it changes, into cur[k] and slope[k].
+  const diodeLaw = (m) => { // a diode junction
+    const a = 1 / (m.n * VT), is = m.is;
+    return (v, cur, slope, k) => { const e = Math.exp(Math.min(v * a, 80)); cur[k] = is * (e - 1) + GMIN * v; slope[k] = is * a * e + GMIN; };
+  };
+  /* How far a diode's voltage may move in one Newton step: the junction limiting ngspice uses.
+     Past the knee, the current grows so fast that a full step would overflow, so the step is
+     taken on a log scale instead. */
+  const diodeLimit = (m) => {
+    const vt = m.n * VT, knee = vt * Math.log(vt / (Math.SQRT2 * m.is));
+    return (next, was) => {
+      if (next > knee && Math.abs(next - was) > 2 * vt) {
+        if (was > 0) { const arg = 1 + (next - was) / vt; return arg > 0 ? was + vt * Math.log(arg) : knee; }
+        return vt * Math.log(next / vt);
+      }
+      return next;
+    };
+  };
+  const stepLimit = (next, was) => was + Math.max(-0.5, Math.min(0.5, next - was));
+  // The op amp's input stage: gm * v when small (solved as linear), leveling off at imax. This is the leveling-off part.
+  const slewLaw = (gm, imax) => (v, cur, slope, k) => { const t = Math.tanh((gm * v) / imax); cur[k] = imax * t - gm * v; slope[k] = -gm * t * t; };
+
+  // Break every part into the simplest pieces: resistors, capacitors, voltage sources, linear
+  // controlled currents (G), and nonlinear currents (N): current law(v) flows from `from` to `to`,
+  // where v is the voltage between `p` and `m`.
   function pieces(doc, settings) {
     const v = (id) => (settings && id in settings ? settings[id] : doc.parts[id].kind === "pot" ? doc.parts[id].position : doc.parts[id].value);
-    const R = [], C = [], V = [], G = [];
+    const R = [], C = [], V = [], G = [], N = [], rails = [];
     let input = null;
+    const diode = (id, anode, cathode, m) => {
+      let j = anode;
+      if (m.rs > 0) { j = id + ".junction"; R.push([anode, j, m.rs]); }
+      N.push({ p: j, m: cathode, from: j, to: cathode, law: diodeLaw(m), limit: diodeLimit(m), id });
+      if (m.cjo > 0) C.push([j, cathode, m.cjo]);
+    };
     for (const [id, p] of Object.entries(doc.parts)) {
       const [a, b, c] = Array.isArray(p.pins) ? p.pins : [];
-      if (p.kind === "resistor") R.push([a, b, v(id), id]);
-      else if (p.kind === "capacitor") C.push([a, b, v(id), id]);
-      else if (p.kind === "battery" || p.kind === "source") V.push([a, b, v(id), id]);
-      else if (p.kind === "input") { input = V.length; V.push([a, b, 0, id]); }
+      if (p.kind === "resistor") R.push([a, b, v(id)]);
+      else if (p.kind === "capacitor") C.push([a, b, v(id)]);
+      else if (p.kind === "battery" || p.kind === "source") V.push([a, b, v(id)]);
+      else if (p.kind === "input") { input = V.length; V.push([a, b, 0]); }
       else if (p.kind === "pot") { // a knob is two resistors that always add up to the track
-        const pos = v(id), track = settings && settings[id + ".track"] || p.value;
-        R.push([a, b, Math.max(track * pos, SMALLEST_OHMS), id + " (first half)"]);
-        R.push([b, c, Math.max(track * (1 - pos), SMALLEST_OHMS), id + " (second half)"]);
-      } else if (p.kind === "opamp") { // same model as engine/circuit.py writes for ngspice
-        const m = p.model, pin = p.pins, x = id + ".x";
-        R.push([pin.plus, pin.minus, m.rin, id + " input"]);
-        G.push([GROUND, x, pin.plus, pin.minus, m.gm]);   // current into x, set by the input difference
-        R.push([x, GROUND, m.rp, id + " gain"]);
-        C.push([x, GROUND, m.cc, id + " speed"]);
-        G.push([GROUND, pin.out, x, GROUND, 1 / m.ro]);   // output buffer copies x, through the output resistor
-        R.push([pin.out, GROUND, m.ro, id + " output"]);
+        const pos = v(id), track = (settings && settings[id + ".track"]) || p.value;
+        if (a !== b) R.push([a, b, Math.max(track * pos, SMALLEST_OHMS)]); // a pot with its wiper tied to one end
+        if (b !== c) R.push([b, c, Math.max(track * (1 - pos), SMALLEST_OHMS)]); // is a single variable resistor
+      } else if (p.kind === "diode") diode(id, a, b, p.model);
+      else if (p.kind === "opamp") { // same model as engine/circuit.py writes for ngspice
+        const m = p.model, pin = p.pins, x = id + ".x", hi = id + ".hi", lo = id + ".lo";
+        R.push([pin.plus, pin.minus, m.rin]);
+        G.push([GROUND, x, pin.plus, pin.minus, m.gm]); // input difference drives x...
+        N.push({ p: pin.plus, m: pin.minus, from: GROUND, to: x, law: slewLaw(m.gm, m.imax), limit: stepLimit, id }); // ...up to a speed limit
+        R.push([x, GROUND, m.rp]);
+        C.push([x, GROUND, m.cc]);
+        V.push([pin.power, hi, m.headroom]); // x can't go above the supply minus the headroom...
+        V.push([lo, GROUND, m.headroom]);   // ...or below ground plus the headroom
+        diode(id + ".top", x, hi, RAIL_DIODE);
+        diode(id + ".bottom", lo, x, RAIL_DIODE);
+        rails.push(N.length - 2, N.length - 1);
+        G.push([GROUND, pin.out, x, GROUND, 1 / m.ro]); // output copies x, through the output resistor
+        R.push([pin.out, GROUND, m.ro]);
       } else throw Error(`${id}: the browser can't solve a ${p.kind} yet`);
     }
-    const names = [...new Set([...R, ...C, ...V].flatMap((e) => [e[0], e[1]]).concat(G.flatMap((g) => g.slice(0, 4))))].filter((n) => n !== GROUND);
+    const names = [...new Set([...R, ...C, ...V].flatMap((e) => [e[0], e[1]]).concat(G.flatMap((g) => g.slice(0, 4)), N.flatMap((n) => [n.p, n.m, n.from, n.to])))].filter((n) => n !== GROUND);
     const at = Object.fromEntries(names.map((n, i) => [n, i]));
-    return { R, C, V, G, input, names, at, size: names.length + V.length };
+    return { R, C, V, G, N, rails, input, names, at, size: names.length + V.length };
   }
 
-  // Build the equations. `cap(c)` is what a capacitor looks like at this moment (a conductance).
-  function matrix(net, cap, complex) {
-    const n = net.size, re = new Float64Array(n * n), im = complex ? new Float64Array(n * n) : null;
-    const i = (name) => (name === GROUND ? -1 : net.at[name]);
-    const add = (r, c, x, y) => { if (r < 0 || c < 0) return; re[r * n + c] += x; if (im && y) im[r * n + c] += y; };
-    const two = (a, b, x, y) => { add(a, a, x, y); add(b, b, x, y); add(a, b, -x, -y); add(b, a, -x, -y); };
-    for (const [a, b, ohms] of net.R) two(i(a), i(b), 1 / ohms, 0);
-    for (const c of net.C) { const [x, y] = cap(c[2]); two(i(c[0]), i(c[1]), x, y); }
-    for (const [from, to, p, m, g] of net.G) { // current g*(Vp - Vm) flows out of `from` and into `to`
-      add(i(to), i(p), -g); add(i(to), i(m), g); add(i(from), i(p), g); add(i(from), i(m), -g);
-    }
+  const index = (net, name) => (name === GROUND ? -1 : net.at[name]);
+
+  // The linear equations. `cap` is how much a capacitor conducts (the step method decides).
+  function linear(net, cap) {
+    const n = net.size, A = new Float64Array(n * n), i = (name) => index(net, name);
+    const add = (r, c, x) => { if (r >= 0 && c >= 0) A[r * n + c] += x; };
+    const two = (a, b, g) => { add(a, a, g); add(b, b, g); add(a, b, -g); add(b, a, -g); };
+    for (const [a, b, ohms] of net.R) two(i(a), i(b), 1 / ohms);
+    for (const [a, b, c] of net.C) two(i(a), i(b), cap(c));
+    for (const [from, to, p, m, g] of net.G) { add(i(to), i(p), -g); add(i(to), i(m), g); add(i(from), i(p), g); add(i(from), i(m), -g); }
     net.V.forEach(([a, b], k) => { const row = net.names.length + k; add(i(a), row, 1); add(row, i(a), 1); add(i(b), row, -1); add(row, i(b), -1); });
-    return { n, re, im };
+    return A;
   }
 
-  // Solve once, then reuse the factors for every sample (the circuit doesn't change between them).
-  function factor({ n, re }) {
-    const a = Float64Array.from(re), perm = new Int32Array(n);
+  function factor(A, n) { // LU with partial pivoting; returns a solver that works in place
+    const a = Float64Array.from(A), perm = new Int32Array(n);
     for (let k = 0; k < n; k++) {
       let p = k;
       for (let r = k + 1; r < n; r++) if (Math.abs(a[r * n + k]) > Math.abs(a[p * n + k])) p = r;
@@ -77,19 +113,162 @@
     };
   }
 
-  function sources(net, b, inputVolts) {
-    net.V.forEach(([, , volts], k) => { b[net.names.length + k] = k === net.input ? inputVolts : volts; });
+  /* Solve the linear part once, for every way it can be pushed: the fixed sources, the input,
+     each capacitor's memory, and each nonlinear current. Then any voltage we care about is a
+     short sum of those, and each step only has to solve for the nonlinear currents. */
+  function reduce(net, capG, histG, watch) {
+    const n = net.size, solve = factor(linear(net, capG), n), i = (name) => index(net, name);
+    const cols = [];
+    const col = (fill) => { const b = new Float64Array(n); fill(b); cols.push(solve(b)); };
+    col((b) => net.V.forEach(([, , volts], k) => { if (k !== net.input) b[net.names.length + k] = volts; }));
+    col((b) => { b[net.names.length + net.input] = 1; });
+    for (const [a, c, cap] of net.C) col((b) => { const g = histG(cap); if (i(a) >= 0) b[i(a)] += g; if (i(c) >= 0) b[i(c)] -= g; });
+    for (const e of net.N) col((b) => { if (i(e.to) >= 0) b[i(e.to)] += 1; if (i(e.from) >= 0) b[i(e.from)] -= 1; });
+    // rows: each nonlinear part's controlling voltage, each capacitor's voltage, then the watched points
+    const rows = [...net.N.map((e) => [i(e.p), i(e.m)]), ...net.C.map(([a, c]) => [i(a), i(c)]), ...watch.map((w) => [i(w), -1])];
+    const W = rows.map(([p, m]) => Float64Array.from(cols, (z) => (p >= 0 ? z[p] : 0) - (m >= 0 ? z[m] : 0)));
+    return { W, K: net.N.length, nc: net.C.length };
   }
 
-  // How much the circuit lets through at each frequency, for a small signal at the input.
-  function response(doc, settings, freqs) {
-    const net = pieces(doc, settings), out = net.at[doc.output];
+  /* Find the nonlinear currents: v = base + Kmat * law(v), by Newton's method with limited steps.
+     Parts that are barely conducting (an op amp inside its limits, a diode well below its turn-on)
+     are updated directly; only the active ones go into Newton's equations. Usually that's just
+     the clipping diodes, which keeps each step cheap. */
+  function newton(net, W, base, v, cur, slope, limit, tries, work) {
+    const K = net.N.length, off = W[0].length - K, { J, r, act, d, laws, self } = work;
+    for (let it = 0; it < tries; it++) {
+      let n = 0;
+      for (let k = 0; k < K; k++) {
+        laws[k](v[k], cur, slope, k);
+        if (Math.abs(slope[k] * self[k]) > 1e-6) act[n++] = k;
+      }
+      work.iterations++;
+      let worst = 0;
+      // the voltages these currents produce, and how far off each guess is
+      for (let a = 0; a < K; a++) {
+        let s = base[a];
+        const row = W[a];
+        for (let k = 0; k < K; k++) s += row[off + k] * cur[k];
+        r[a] = v[a] - s;
+      }
+      // Newton's step for the active parts (small and dense)
+      for (let i = 0; i < n; i++) {
+        const row = W[act[i]];
+        for (let j = 0; j < n; j++) J[i * n + j] = (i === j ? 1 : 0) - row[off + act[j]] * slope[act[j]];
+      }
+      for (let i = 0; i < n; i++) d[i] = r[act[i]];
+      for (let k = 0; k < n; k++) {
+        let p = k;
+        for (let q = k + 1; q < n; q++) if (Math.abs(J[q * n + k]) > Math.abs(J[p * n + k])) p = q;
+        if (p !== k) { for (let c = 0; c < n; c++) { const t = J[k * n + c]; J[k * n + c] = J[p * n + c]; J[p * n + c] = t; } const t = d[k]; d[k] = d[p]; d[p] = t; }
+        for (let q = k + 1; q < n; q++) {
+          const f = J[q * n + k] / J[k * n + k];
+          if (f) { for (let c = k; c < n; c++) J[q * n + c] -= f * J[k * n + c]; d[q] -= f * d[k]; }
+        }
+      }
+      for (let k = n - 1; k >= 0; k--) { let s = d[k]; for (let c = k + 1; c < n; c++) s -= J[k * n + c] * d[c]; d[k] = s / J[k * n + k]; }
+      // active parts take Newton's step; the rest move straight to where the others put them
+      for (let i = 0; i < n; i++) r[act[i]] = d[i];
+      for (let k = 0; k < K; k++) {
+        const next = work.limits[k](v[k] - r[k], v[k]);
+        worst = Math.max(worst, Math.abs(next - v[k]));
+        v[k] = next;
+      }
+      if (worst < 1e-5) break;
+    }
+    for (let k = 0; k < K; k++) laws[k](v[k], cur, slope, k);
+  }
+
+  /* The same, faster, for stepping through sound. Parts idle in the last step stay out of Newton's
+     equations; their currents are held, and they're checked once at the end. If one has woken up
+     (a diode starts conducting, an op amp hits a limit), it joins and the step is solved again. */
+  function step(net, F, m, base, v, cur, slope, work) {
+    const K = net.N.length, off = m - K, { J, d, laws, limits, self, on, fixed, act } = work;
+    for (let attempt = 0; attempt < K + 1; attempt++) {
+      let n = 0;
+      for (let k = 0; k < K; k++) if (on[k]) act[n++] = k; // idle parts keep the current from their last check
+      for (let i = 0; i < n; i++) { // everything pushing on an active part except the active currents
+        const a = act[i], row = a * m + off;
+        let s = base[a];
+        for (let k = 0; k < K; k++) if (!on[k]) s += F[row + k] * cur[k];
+        fixed[i] = s;
+      }
+      for (let it = 0; it < 60 && n; it++) {
+        work.iterations++;
+        for (let i = 0; i < n; i++) laws[act[i]](v[act[i]], cur, slope, act[i]);
+        for (let i = 0; i < n; i++) {
+          const row = act[i] * m + off;
+          let s = fixed[i];
+          for (let j = 0; j < n; j++) { const b = act[j]; s += F[row + b] * cur[b]; J[i * n + j] = (i === j ? 1 : 0) - F[row + b] * slope[b]; }
+          d[i] = v[act[i]] - s;
+        }
+        for (let k = 0; k < n; k++) {
+          let p = k;
+          for (let q = k + 1; q < n; q++) if (Math.abs(J[q * n + k]) > Math.abs(J[p * n + k])) p = q;
+          if (p !== k) { for (let c = 0; c < n; c++) { const t = J[k * n + c]; J[k * n + c] = J[p * n + c]; J[p * n + c] = t; } const t = d[k]; d[k] = d[p]; d[p] = t; }
+          for (let q = k + 1; q < n; q++) {
+            const f = J[q * n + k] / J[k * n + k];
+            if (f) { for (let c = k; c < n; c++) J[q * n + c] -= f * J[k * n + c]; d[q] -= f * d[k]; }
+          }
+        }
+        let worst = 0;
+        for (let k = n - 1; k >= 0; k--) { let s = d[k]; for (let c = k + 1; c < n; c++) s -= J[k * n + c] * d[c]; d[k] = s / J[k * n + k]; }
+        for (let i = 0; i < n; i++) { const k = act[i], next = limits[k](v[k] - d[i], v[k]); worst = Math.max(worst, Math.abs(next - v[k])); v[k] = next; }
+        if (worst < 1e-6) break;
+      }
+      for (let i = 0; i < n; i++) laws[act[i]](v[act[i]], cur, slope, act[i]);
+      // where the idle parts ended up, and whether any of them woke up
+      let woke = false;
+      for (let k = 0; k < K; k++) {
+        if (on[k]) continue;
+        const row = k * m + off;
+        let s = base[k];
+        for (let j = 0; j < K; j++) s += F[row + j] * cur[j];
+        const was = v[k];
+        v[k] = limits[k](s, was);
+        laws[k](v[k], cur, slope, k);
+        if (Math.abs(slope[k] * self[k]) > 1e-6) { on[k] = 1; woke = true; }
+      }
+      if (!woke) break;
+    }
+    for (let k = 0; k < K; k++) if (on[k] && Math.abs(slope[k] * self[k]) < 1e-7) on[k] = 0; // gone quiet: drop it next step
+  }
+
+  const scratch = (net, W) => {
+    const K = net.N.length, off = W.length ? W[0].length - K : 0;
+    return { J: new Float64Array(K * K), r: new Float64Array(K), d: new Float64Array(K), act: new Int32Array(K), iterations: 0,
+             on: new Uint8Array(K), fixed: new Float64Array(K),
+             laws: net.N.map((e) => e.law), limits: net.N.map((e) => e.limit), self: Float64Array.from(net.N, (e, k) => W[k][off + k]) };
+  };
+
+  // The settled state with no signal: capacitors fully charged, nothing changing.
+  function settle(net, watch) {
+    const { W, K, nc } = reduce(net, () => 1e-12, () => 0, watch), rows = W.length, m = W[0].length;
+    const base = Float64Array.from(W, (row) => row[0]), v = new Float64Array(K), cur = new Float64Array(K), slope = new Float64Array(K);
+    newton(net, W, base, v, cur, slope, 0.1, 500, scratch(net, W));
+    const y = Float64Array.from(W, (row, j) => { let s = row[0]; for (let k = 0; k < K; k++) s += row[m - K + k] * cur[k]; return s; });
+    return { v, cur, y, K, nc, rows };
+  }
+
+  // How much the circuit lets through at each frequency, for a small signal at the input,
+  // measured at `probe` (the output unless named). Diodes count as their small-signal conductance.
+  function response(doc, settings, freqs, probe) {
+    const net = pieces(doc, settings), at = index(net, probe || doc.output);
+    if (net.N.length) {
+      const op = settle(net, []);
+      const c = new Float64Array(1), s = new Float64Array(1);
+      net.N.forEach((e, k) => { e.law(op.v[k], c, s, 0); net.G.push([e.from, e.to, e.p, e.m, s[0]]); });
+    }
     return freqs.map((f) => {
-      const w = 2 * Math.PI * f, { n, re, im } = matrix(net, (c) => [0, w * c], true);
-      // complex elimination with partial pivoting
+      const w = 2 * Math.PI * f, n = net.size, re = linear(net, () => 0), im = new Float64Array(n * n);
+      for (const [a, b, c] of net.C) {
+        const x = index(net, a), y = index(net, b), g = w * c;
+        if (x >= 0) im[x * n + x] += g; if (y >= 0) im[y * n + y] += g;
+        if (x >= 0 && y >= 0) { im[x * n + y] -= g; im[y * n + x] -= g; }
+      }
       const br = new Float64Array(n), bi = new Float64Array(n);
       br[net.names.length + net.input] = 1;
-      for (let k = 0; k < n; k++) {
+      for (let k = 0; k < n; k++) { // complex elimination with partial pivoting
         let p = k, best = 0;
         for (let r = k; r < n; r++) { const m = Math.hypot(re[r * n + k], im[r * n + k]); if (m > best) { best = m; p = r; } }
         if (p !== k) {
@@ -101,10 +280,7 @@
           const xr = re[r * n + k], xi = im[r * n + k];
           if (!xr && !xi) continue;
           const fr = (xr * dr + xi * di) / dd, fi = (xi * dr - xr * di) / dd;
-          for (let c = k; c < n; c++) {
-            const yr = re[k * n + c], yi = im[k * n + c];
-            re[r * n + c] -= fr * yr - fi * yi; im[r * n + c] -= fr * yi + fi * yr;
-          }
+          for (let c = k; c < n; c++) { const yr = re[k * n + c], yi = im[k * n + c]; re[r * n + c] -= fr * yr - fi * yi; im[r * n + c] -= fr * yi + fi * yr; }
           br[r] -= fr * br[k] - fi * bi[k]; bi[r] -= fr * bi[k] + fi * br[k];
         }
       }
@@ -114,54 +290,46 @@
         const dr = re[r * n + r], di = im[r * n + r], dd = dr * dr + di * di;
         br[r] = (sr * dr + si * di) / dd; bi[r] = (si * dr - sr * di) / dd;
       }
-      return Math.hypot(br[out], bi[out]);
+      return Math.hypot(br[at], bi[at]);
     });
   }
 
   /* Play a signal through the circuit. `input` is in volts at `rate`, added on top of whatever the
-     input pins sit at. Steps `over` times per sample, using the second-order backward difference
-     (gear) method that ngspice uses here: accurate at audio frequencies and never rings.
-     Returns the output in volts, and how close any op amp came to its supply rails. */
-  function run(doc, settings, input, rate, over, resample) {
-    const net = pieces(doc, settings), h = 1 / (rate * over), n = net.size;
-    const idx = (name) => (name === GROUND ? -1 : net.at[name]), volts = (x, name) => (name === GROUND ? 0 : x[net.at[name]]);
-
-    // Start from the settled state with no signal, so there's no thump at the beginning.
-    const settled = factor(matrix(net, () => [1e-12, 0]));
-    let x = new Float64Array(n);
-    sources(net, x, 0);
-    x = settled(x);
-
-    // A capacitor's current depends on how its voltage is changing, estimated from the last two steps.
-    const step = factor(matrix(net, (c) => [1.5 * c / h, 0]));
-    const caps = net.C.map(([a, b, c]) => [idx(a), idx(b), c / h]);
-    const across = (a, b) => (a < 0 ? 0 : x[a]) - (b < 0 ? 0 : x[b]);
-    const last = caps.map(([a, b]) => across(a, b)), before = last.slice();
-    x = Float64Array.from(x);
+     input pins sit at. Steps `over` times per sample with the second-order backward difference
+     (gear) method that ngspice uses here. Returns the output and any `watch`ed points, in volts,
+     and whether an op amp ran into its supply limit. */
+  function run(doc, settings, input, rate, over, resample, watch = []) {
+    const net = pieces(doc, settings), h = 1 / (rate * over), points = [doc.output, ...watch];
+    const op = settle(net, points);
+    const { W, K, nc } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points), rows = W.length, m = W[0].length;
+    const L = op.y.slice(K, K + nc), B = L.slice(), hist = new Float64Array(nc);
+    const v = Float64Array.from(op.v), was = Float64Array.from(op.v), cur = new Float64Array(K), slope = new Float64Array(K), base = new Float64Array(rows);
     const vin = resample ? resample.up(input) : input, N = vin.length;
-    const out = new Float64Array(N), at = net.at[doc.output];
-    const amps = Object.values(doc.parts).filter((p) => p.kind === "opamp").map((p) => [net.at[p.pins.out], net.at[p.pins.power], p.model.headroom]);
-    let worst = Infinity;
-    // The hot loop: plain arrays and no allocation, since it runs about 200,000 times a second of sound.
-    const fixed = new Float64Array(n);
-    sources(net, fixed, 0);
-    const inRow = net.names.length + net.input, K = caps.length;
-    const ca = Int32Array.from(caps, (c) => c[0]), cb = Int32Array.from(caps, (c) => c[1]), cg = Float64Array.from(caps, (c) => c[2]);
-    const L = Float64Array.from(last), B = Float64Array.from(before);
+    const outs = points.map(() => new Float64Array(N));
+    let railed = 0;
+    const work = scratch(net, W), F = new Float64Array(rows * m), P = points.length, rails = Int32Array.from(net.rails);
+    W.forEach((row, j) => F.set(row, j * m));
     for (let t = 0; t < N; t++) {
-      x.set(fixed);
-      x[inRow] = vin[t];
-      for (let k = 0; k < K; k++) {
-        const q = cg[k] * (2 * L[k] - 0.5 * B[k]);
-        if (ca[k] >= 0) x[ca[k]] += q;
-        if (cb[k] >= 0) x[cb[k]] -= q;
+      for (let c = 0; c < nc; c++) { const l = L[c]; hist[c] = 2 * l - 0.5 * B[c]; B[c] = l; }
+      const x = vin[t];
+      for (let j = 0, at = 0; j < rows; j++, at += m) {
+        let s = F[at] + F[at + 1] * x;
+        for (let c = 0; c < nc; c++) s += F[at + 2 + c] * hist[c];
+        base[j] = s;
       }
-      step(x);
-      for (let k = 0; k < K; k++) { B[k] = L[k]; L[k] = (ca[k] < 0 ? 0 : x[ca[k]]) - (cb[k] < 0 ? 0 : x[cb[k]]); }
-      out[t] = x[at];
-      for (const [o, pw, room] of amps) { const s = Math.min(x[o] - room, x[pw] - room - x[o]); if (s < worst) worst = s; }
+      if (K) {
+        for (let k = 0; k < K; k++) { const now = v[k]; v[k] = 2 * now - was[k]; was[k] = now; } // start from where it's heading
+        step(net, F, m, base, v, cur, slope, work);
+      }
+      for (let j = K, at = K * m + m - K; j < rows; j++, at += m) {
+        let s = base[j];
+        for (let k = 0; k < K; k++) s += F[at + k] * cur[k];
+        if (j < K + nc) L[j - K] = s; else outs[j - K - nc][t] = s;
+      }
+      for (let i = 0; i < rails.length; i++) if (cur[rails[i]] > 1e-6) railed++;
     }
-    return { out: resample ? resample.down(out) : Float32Array.from(out), withinRails: worst >= 0, spareVolts: worst };
+    const back = (x) => (resample ? resample.down(x) : Float32Array.from(x));
+    return { out: back(outs[0]), watched: Object.fromEntries(watch.map((w, k) => [w, back(outs[k + 1])])), withinRails: railed === 0, iterations: work.iterations / N };
   }
 
   const api = { pieces, response, run, GROUND };

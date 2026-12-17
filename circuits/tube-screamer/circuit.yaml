@@ -1,0 +1,202 @@
+title: Tube Screamer style overdrive
+about: >
+  A clipping stage that boosts the guitar and squashes the loud parts with two diodes,
+  followed by a tone control. The overdrive lesson builds it one part at a time.
+
+parts:
+  BAT:
+    kind: battery
+    value: 9
+    pins: [vcc, gnd]
+    name: 9 V battery
+    why: Powers both op amps.
+
+  BIAS:
+    kind: source
+    value: 4.5
+    pins: [vref, gnd]
+    name: Half-battery reference
+    why: >
+      A battery only pushes one way, but a guitar signal swings both ways. So the
+      signal rides on 4.5 V, halfway up the battery, with room to swing up and down.
+      On the real pedal this comes from two equal resistors across the battery.
+
+  IN:
+    kind: input
+    pins: [in, gnd]
+    name: Guitar signal
+    why: Your guitar, already buffered by the pedal's input stage.
+
+  # ---- clipping stage ----
+  CIN:
+    kind: capacitor
+    value: 1u
+    pins: [in, p1]
+    name: Input capacitor
+    why: Lets the guitar signal in, but keeps the guitar from seeing the pedal's 4.5 V.
+    group: signal
+
+  RB:
+    kind: resistor
+    value: 10k
+    pins: [p1, vref]
+    name: Bias resistor
+    why: Lifts the signal up to 4.5 V, so it can swing both ways.
+    group: signal
+
+  U1:
+    kind: opamp
+    model: "4558"
+    pins: { plus: p1, minus: n1, out: o1, power: vcc }
+    name: Op amp
+    why: Pushes its output wherever it has to so its two inputs match. That's where the boost comes from.
+    group: opamp
+
+  RG:
+    kind: resistor
+    value: 4.7k
+    pins: [n1, g1]
+    name: Ground resistor
+    why: With the drive resistor, sets the boost. The op amp only sees the slice of its output this pair lets through.
+    group: rg
+
+  CG:
+    kind: capacitor
+    value: 47n
+    pins: [g1, vref]
+    name: Bass capacitor
+    why: Low notes struggle through it, so they get less boost and the low strings stay tight.
+    group: cg
+
+  RF:
+    kind: resistor
+    value: 51k
+    pins: [n1, d]
+    name: Drive resistor (fixed part)
+    why: The smallest the drive can go, so there's always some boost.
+    group: rf
+
+  DRIVE:
+    kind: pot
+    value: 500k
+    pins: [o1, d, d]       # wiper tied to one end: a resistor you can vary
+    position: 0.5
+    name: Drive knob
+    why: Adds up to 500k to the drive resistor. More resistance means more boost.
+    knob: { label: Drive, low: Less, high: More }
+    group: rf
+
+  CF:
+    kind: capacitor
+    value: 51p
+    pins: [o1, n1]
+    name: Smoothing capacitor
+    why: Gives the very highest sounds a way around the drive resistor, so they skip the boost.
+    group: cf
+
+  D1:
+    kind: diode
+    model: 1N914
+    pins: [o1, n1]
+    name: Clipping diode (top of the wave)
+    why: Opens when the output pushes past about half a volt, giving the signal a shortcut and collapsing the boost.
+    group: diodes
+
+  D2:
+    kind: diode
+    model: 1N914
+    pins: [n1, o1]
+    name: Clipping diode (bottom of the wave)
+    why: The same, facing the other way, for the other half of the wave.
+    group: diodes
+
+  # ---- tone control (the same parts as circuits/ts-tone) ----
+  R7:
+    kind: resistor
+    value: 1k
+    pins: [o1, a]
+    name: Treble-cut resistor
+    why: With C5, forms the fixed filter that turns down everything above about 720 Hz.
+    group: tone
+
+  C5:
+    kind: capacitor
+    value: 220n
+    pins: [a, gnd]
+    name: Treble-cut capacitor
+    why: >
+      Fast wiggles (high notes) pass through a capacitor easily, so this drains the
+      treble to ground. Slow ones (low notes) can't, so they carry on.
+    group: tone
+
+  R8:
+    kind: resistor
+    value: 10k
+    pins: [a, vref]
+    name: Bias resistor
+    why: Holds the op amp's input at 4.5 V so the signal stays centred.
+    group: tone
+
+  TONE:
+    kind: pot
+    value: 20k
+    pins: [a, w, b]
+    position: 0.5
+    name: Tone knob
+    why: >
+      A 20k resistor track with a contact (the wiper) that slides along it. The wiper
+      splits the track into two resistors that always add up to 20k. Turning the knob
+      moves the treble drain from the op amp's input side (darker) to its feedback side
+      (brighter).
+    knob: { label: Tone, low: Dark, high: Bright }
+    group: tone
+
+  R9:
+    kind: resistor
+    value: 220
+    pins: [w, dr]
+    name: Drain resistor
+    why: Sets how much treble the knob can take away or put back, and keeps the op amp stable.
+    group: tone
+
+  C6:
+    kind: capacitor
+    value: 220n
+    pins: [dr, gnd]
+    name: Drain capacitor
+    why: Lets only treble through to ground, so the knob only touches the high end.
+    group: tone
+
+  U2:
+    kind: opamp
+    model: "4558"
+    pins: { plus: a, minus: b, out: o, power: vcc }
+    name: Op amp
+    why: >
+      Pushes its output wherever it has to so its two inputs match. Whatever is drained
+      from its minus input, it has to make up for by boosting.
+    group: tone
+
+  R11:
+    kind: resistor
+    value: 1k
+    pins: [o, b]
+    name: Feedback resistor
+    why: Feeds the output back to the minus input, so the op amp copies its plus input.
+    group: tone
+
+  C7:
+    kind: capacitor
+    value: 1u
+    pins: [o, out]
+    name: Output capacitor
+    why: Blocks the 4.5 V so only the guitar signal leaves the pedal.
+
+  RV:
+    kind: resistor
+    value: 100k
+    pins: [out, gnd]
+    name: Output resistor
+    why: Stands in for the volume knob and the next thing in your chain.
+
+output: out

@@ -9,3 +9,27 @@ opamp:
     input_ohms: 5.0e+6      # between the two inputs
     output_ohms: 75
     headroom_v: 1.5         # the output can't get closer than this to either supply rail
+    slew_v_per_us: 1        # the fastest the output can move
+
+# Diodes. Junction capacitance is treated as fixed in the browser; ngspice also varies it with voltage.
+diode:
+  1N914:
+    about: A small silicon signal diode, the classic choice for clipping.
+    is: 2.52e-9      # saturation current, amps
+    n: 1.752         # emission coefficient
+    rs: 0.568        # series resistance, ohms
+    cjo: 4.0e-12     # junction capacitance, farads
+    m: 0.4
+    tt: 20.0e-9
+  red-led:
+    about: A red LED. Needs about three times the voltage of a silicon diode before it conducts.
+    is: 1.0e-18
+    n: 1.9
+    rs: 2
+    cjo: 25.0e-12
+  germanium:
+    about: A germanium diode. Starts conducting sooner and more gently than silicon.
+    is: 200.0e-9
+    n: 1.3
+    rs: 0
+    cjo: 1.0e-12
