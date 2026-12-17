@@ -25,6 +25,8 @@ pre-rendered comparison page is still there at `/quick.html`.
 
 Needs Python 3.12+, `ngspice`, `ffmpeg` and Node (on a Mac: `brew install ngspice ffmpeg node`).
 
+The site test uses Google Chrome and is skipped if you don't have it.
+
     python3 -m venv .venv && source .venv/bin/activate
     pip install -r requirements.txt
     python3 -m pytest -q
@@ -39,7 +41,8 @@ A pull request cannot pass unless:
 2. its clipping matches a separate solver within 2%,
 3. every part swap sounds the same as the saved reference within 1%,
 4. the browser's solver matches ngspice within 3% at 13 settings, including
-   extreme values and no clipping diodes.
+   extreme values and no clipping diodes,
+5. every step of the site makes sound when a real browser clicks through it.
 
 If you meant to change the sound, listen to it, then run
 `python3 -m tests.update_reference` and commit the new reference.
