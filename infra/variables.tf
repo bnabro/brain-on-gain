@@ -1,3 +1,9 @@
+variable "domain" {
+  description = "The site's domain name, without www"
+  type        = string
+  default     = "brainongain.com"
+}
+
 variable "github_repo" {
   description = "Repository allowed to deploy, as owner/name"
   type        = string
