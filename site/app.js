@@ -24,26 +24,25 @@ function other() { // the version to compare against
 }
 
 // ---------- sound ----------
-let ctx, on = false, startAt = 0, length = 1, live = {}, ready;
+let ctx, on = false, startAt = 0, length = 1, live = {};
+const loads = {}; // one download per riff
 const result = {}, waiting = {}; // per side: last finished render, and the newest one queued
 let busy = false, seq = 0;
 const worker = new Worker("worker.js");
 worker.onerror = () => say("The sound engine couldn't start. Reload the page to try again.");
 function say(t) { $("msg").textContent = t; }
 
-async function loadRiffs() {
-  for (const r in RIFFS) {
-    const f = await fetch(`audio/${r}.wav`);
-    if (!f.ok) throw Error(f.status);
-    const d = new DataView(await f.arrayBuffer()), x = new Float32Array((d.byteLength - 44) / 2); // 48 kHz 16-bit mono from build.py
-    let top = 0;
-    for (let i = 0; i < x.length; i++) top = Math.max(top, Math.abs(x[i] = d.getInt16(44 + i * 2, true) / 32768));
-    for (let i = 0; i < x.length; i++) x[i] /= top;
-    let a = Math.round(RIFFS[r].at * S.RATE);
-    while (!(x[a] <= 0 && x[a + 1] > 0)) a++;
-    RIFFS[r].window = [a, a + Math.round(VIEW * S.RATE)];
-    worker.postMessage({ dry: x, riff: r });
-  }
+async function loadRiff(r) {
+  const f = await fetch(`audio/${r}.wav`);
+  if (!f.ok) throw Error(f.status);
+  const d = new DataView(await f.arrayBuffer()), x = new Float32Array((d.byteLength - 44) / 2); // 48 kHz 16-bit mono from build.py
+  let top = 0;
+  for (let i = 0; i < x.length; i++) top = Math.max(top, Math.abs(x[i] = d.getInt16(44 + i * 2, true) / 32768));
+  for (let i = 0; i < x.length; i++) x[i] /= top;
+  let a = Math.round(RIFFS[r].at * S.RATE);
+  while (!(x[a] <= 0 && x[a + 1] > 0)) a++;
+  RIFFS[r].window = [a, a + Math.round(VIEW * S.RATE)];
+  worker.postMessage({ dry: x, riff: r });
 }
 function ask(which) {
   const p = which === "with" ? current() : other();
@@ -58,15 +57,20 @@ async function pump() {
   const which = waiting.with ? "with" : waiting.without ? "without" : null;
   if (!which) return;
   busy = true;
-  try { await ready; } catch { busy = false; return; }
+  const want = riff;
+  try { await (loads[want] ??= loadRiff(want)); } catch { 
+    busy = false; delete loads[want];
+    if (on) { stop(); drawPlayer(); }
+    return say("The riff couldn't load. Check your connection, then press Play to try again.");
+  }
   const job = waiting[which];
-  if (!job) { busy = false; return pump(); }
+  if (!job || riff !== want) { busy = false; return pump(); }
   delete waiting[which];
   worker.onmessage = ({ data }) => {
     busy = false;
     result[which] = { ...data, p: job.p };
     if (on) swap(which);
-    drawScreens(); readout(); pump();
+    say(""); drawScreens(); readout(); pump();
   };
   worker.postMessage({ key: job.key, seq: ++seq, p: job.p, riff, window: RIFFS[riff].window });
 }
@@ -84,14 +88,24 @@ function swap(which) { // crossfade to a new render without losing our place in 
 }
 function fade(v, t) { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.01); v.src.stop(t + 0.08); }
 function mix() { if (on) for (const k in live) live[k].g.gain.setTargetAtTime(level(k), ctx.currentTime, 0.008); }
-function stop() { on = false; for (const k in live) fade(live[k], ctx.currentTime); live = {}; }
+function stop() { on = false; say(""); for (const k in live) fade(live[k], ctx.currentTime); live = {}; }
 async function play() {
   if (on) { stop(); return drawPlayer(); }
+  on = true; drawPlayer();
+  say(result.with?.key.startsWith(riff) ? "" : "Loading the riff…");
+  pump(); // picks up where it left off if an earlier download failed
+  // Start sound inside the click, as browsers require. If an old audio session is stuck, open a new one.
+  if (ctx && ctx.state !== "running" && ctx.state !== "suspended") { ctx.close().catch(() => {}); ctx = null; }
   ctx ??= new (window.AudioContext || window.webkitAudioContext)();
-  ctx.resume();
-  on = true; startAt = ctx.currentTime + 0.02;
+  const mine = ctx;
+  ctx.resume().catch(() => {});
+  startAt = ctx.currentTime + 0.02;
   for (const k in result) if (result[k].key.startsWith(riff)) swap(k);
-  drawPlayer();
+  setTimeout(() => {
+    if (!on || ctx !== mine || (ctx.state === "running" && ctx.currentTime > 0)) return;
+    stop(); ctx.close().catch(() => {}); ctx = null; drawPlayer();
+    say("Your browser is holding the sound back. Check that this tab isn't muted, then press Play again.");
+  }, 1500);
 }
 function update() { // call after any change to the circuit
   ask("with"); ask("without");
@@ -259,7 +273,7 @@ document.addEventListener("click", (e) => {
   if (id === "back") return go(step - 1, true);
   if (d.guess) { guesses[now().id] = +d.guess; drawPanel(); $("add").focus({ preventScroll: true }); return; }
   if (id === "add") { added.add(now().id); fresh = now().part; drawAll(); $("title").focus({ preventScroll: true }); return; }
-  if (d.riff) { if (d.riff !== riff) { riff = d.riff; startAt = ctx ? ctx.currentTime + 0.02 : 0; update(); drawPlayer(); } }
+  if (d.riff) { if (d.riff !== riff) { riff = d.riff; if (on && !loads[riff]) say("Loading the riff…"); startAt = ctx ? ctx.currentTime + 0.02 : 0; update(); drawPlayer(); } }
   if (d.side) { side = d.side; mix(); drawPlayer(); }
   if (d.diode) { values.diodes = d.diode; document.querySelectorAll("[data-diode]").forEach((x) => x.setAttribute("aria-pressed", x === b)); update(); }
   if (d.recipe) {
@@ -300,8 +314,6 @@ async function copy() {
   catch { $("copied").textContent = list.replace(/\n/g, ". "); }
 }
 
-ready = loadRiffs();
-ready.catch(() => say("The riffs couldn't load. Reload the page to try again."));
 new ResizeObserver(drawScreens).observe($("scope"));
 go(0);
 }
