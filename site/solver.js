@@ -156,6 +156,6 @@
     return db(mean(loud.filter((v) => db(v) > gate)));
   }
 
-  const api = { RATE, RAIL, DIODES, STOCK, solve, gain, speaker, loudness };
+  const api = { RATE, OVER, RAIL, DIODES, STOCK, solve, gain, speaker, loudness, up, down };
   if (typeof module !== "undefined") module.exports = api; else root.Solver = api;
 })(typeof self !== "undefined" ? self : this);

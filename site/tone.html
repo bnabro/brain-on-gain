@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inside the tone knob · Your Brain on Gain</title>
+<meta name="claude:search" content="Inside the tone knob: an interactive lesson that opens up a guitar pedal's tone control. See what's inside a knob, how one fixed filter cuts treble, and how the same knob can cut or boost it depending on which side of the op amp it drains. Live frequency curve and a real distorted riff.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@85..110,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <p class="brand">Your Brain on Gain</p>
+  <p class="sub">Inside the tone knob. What's actually in the box, and why turning it changes the sound. <a href="index.html">Start with the overdrive lesson</a> if you haven't yet.</p>
+  <nav id="steps" aria-label="Lesson steps"></nav>
+</header>
+<main>
+  <section id="bench" aria-label="The tone section">
+    <div id="player">
+      <button id="play" class="solid">Play</button>
+      <span id="riffs" class="group" role="group" aria-label="Riff"></span>
+      <span id="ab" class="group" role="group" aria-label="Compare"></span>
+      <label class="check" id="realwrap"><input type="checkbox" id="real"> Real volume</label>
+      <span id="msg" role="status"></span>
+    </div>
+    <figure>
+      <svg id="circuit" viewBox="0 0 760 390" role="group" aria-label="The tone section. Select a part to read what it does."></svg>
+      <figcaption id="tip">Every part here is real. Tap one to read what it does.</figcaption>
+    </figure>
+    <figure>
+      <svg id="curve" viewBox="0 0 600 230" role="img" aria-label="How loud each pitch comes out"></svg>
+      <figcaption id="curvecap">How loud each pitch comes out, from low notes on the left to high on the right.</figcaption>
+    </figure>
+  </section>
+  <section id="panel" aria-live="polite"></section>
+</main>
+<footer>
+  <p id="version">Version <b>{{COMMIT}}</b>, built <time datetime="{{BUILT}}">{{BUILT}}</time></p>
+  <p>Everything on this page, the drawing labels, the curve and the sound, comes from one description of the circuit, solved live in your browser. An automated test checks that solver against ngspice, a standard circuit simulator. You're hearing the stock distortion through this tone section and a simple speaker-style filter, with no amp, so a real pedal into a real amp will differ.</p>
+  <p>“Tube Screamer” is a trademark of its owner, used here only to describe the style of circuit. This site isn't affiliated with or endorsed by them. Dry guitar by Mike Oliphant, from <a href="https://github.com/mikeoliphant/DryGuitarSamples">DryGuitarSamples</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted in level and processed through the circuit.</p>
+</footer>
+<script src="solver.js"></script>
+<script src="circuit.js"></script>
+<script src="tone.js"></script>
+</body>
+</html>
