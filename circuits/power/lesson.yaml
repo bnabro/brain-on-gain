@@ -227,14 +227,14 @@ drawing:
     - [420, 400, 370, 400]
     - [650, 310, 700, 310, 700, 330]
     - [700, 310, 740, 310]
-  dots: [[130, 60], [320, 60], [400, 60], [400, 120], [130, 290], [265, 290], [350, 290], [520, 310], [370, 400], [700, 310]]
+  dots: [[130, 60], [320, 60], [400, 60], [400, 120], [130, 290], [265, 290], [350, 290], [520, 310], [370, 400], [700, 310], [400, 400]]
   grounds: [[40, 150], [320, 130], [400, 190], [460, 190], [40, 380], [265, 360], [700, 400]]
-  text:
-    - [486, 65, "+V to the op amp", start]
-    - [468, 116, "Vref", start]
-    - [350, 368, "Vref", middle]
-    - [370, 518, "Vref", middle]
-    - [746, 315, "Out", start]
+  labels:
+    - [480, 60, "+V"]
+    - [430, 120, "Vref", above]
+    - [350, 350, "Vref", below]
+    - [370, 500, "Vref", below]
+    - [740, 310, "Out"]
   parts:
     BAT: { from: [40, 90], to: [40, 150], short: Supply, label: [26, 0, start] }
     RBAT: { from: [60, 60], to: [110, 60], short: "Own R" }
@@ -251,7 +251,7 @@ drawing:
     RQ: { from: [265, 290], to: [265, 360], short: Quiet, label: [-14, 0, end] }
     CIN: { from: [275, 290], to: [315, 290], short: In }
     RB: { from: [350, 290], to: [350, 350], short: RB, label: [-12, 0, end] }
-    U1: { at: [440, 310], short: "Op amp", flip: True }
+    U1: { at: [440, 310], short: "Op amp", flip: True, power: "+V" }
     GAIN: { from: [500, 400], to: [420, 400], short: Gain, label: [0, 32, middle], wiper: { side: up, reach: 376, then: [[400, 376], [400, 400]] } }
     RG: { from: [370, 400], to: [370, 450], short: RG, label: [-14, 0, end] }
     CG: { from: [370, 450], to: [370, 500], short: CG, label: [-14, 0, end] }
