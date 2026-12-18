@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your Brain on Gain</title>
+<meta name="claude:search" content="Your Brain on Gain: an interactive beginner lesson that builds a guitar overdrive pedal one part at a time. Guess what each part does, add it to the circuit, turn its value up and down and hear a real riff change, then design your own. Dark red page with a tappable schematic and a live waveform.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@85..110,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <p class="brand"><a href="index.html">Your Brain on Gain</a></p>
+  <p class="sub">Build an overdrive pedal from nothing. No electronics knowledge needed. <a href="course.html">Then take the course, from the beginning</a></p>
+  <nav id="steps" aria-label="Lesson steps"></nav>
+</header>
+<main>
+  <section id="bench" aria-label="Your circuit">
+    <div id="player">
+      <button id="play" class="solid">Play</button>
+      <span id="riffs" class="group" role="group" aria-label="Riff"></span>
+      <span id="ab" class="group" role="group" aria-label="Compare"></span>
+      <label class="check" id="realwrap"><input type="checkbox" id="real"> Real volume (some versions get very quiet)</label>
+      <span id="msg" role="status"></span>
+    </div>
+    <figure>
+      <svg id="circuit" viewBox="0 0 760 380" role="group" aria-label="The circuit so far. Select a part to read about it."></svg>
+      <figcaption id="tip">Tap any part to go back to its explanation.</figcaption>
+    </figure>
+    <div class="screens">
+      <figure><svg id="scope" role="img" aria-label="Waveform"></svg><figcaption id="scopecap"></figcaption></figure>
+      <figure id="curvebox" hidden><svg id="curve" role="img" aria-label="Boost at each pitch"></svg><figcaption>How much each pitch gets boosted, from low notes to high.</figcaption></figure>
+    </div>
+  </section>
+  <section id="panel" aria-live="polite"></section>
+</main>
+<footer>
+  <p id="version">Version <b>{{COMMIT}}</b>, built <time id="built" datetime="{{BUILT}}">{{BUILT}}</time></p>
+  <p>The sound is calculated live in your browser from the part values. An automated test compares those calculations with ngspice, a standard circuit simulator. Parts are generic models, and you're hearing a simple speaker-style filter with no amp, so a real pedal into a real amp will differ.</p>
+  <p>“Tube Screamer” is a trademark of its owner, used here only to describe the style of circuit. This site isn't affiliated with or endorsed by them. Dry guitar by Mike Oliphant, from <a href="https://github.com/mikeoliphant/DryGuitarSamples">DryGuitarSamples</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted in level and processed through the circuit.</p>
+</footer>
+<script src="sound.js"></script>
+<script src="circuit.js"></script>
+<script src="pedal.js"></script>
+<script src="lesson.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

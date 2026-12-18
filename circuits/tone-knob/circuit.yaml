@@ -1,0 +1,62 @@
+title: A tone knob
+about: >
+  The tone control on your guitar: a knob and a capacitor that drain treble to ground, fed by the
+  pickup and a cable. Lesson 1 has the full guitar, with the volume knob too.
+
+parts:
+  IN:
+    kind: input
+    pins: [in, gnd]
+    name: Your guitar
+    why: The signal from your strings.
+
+  PUL:
+    kind: inductor
+    value: 2.5
+    pins: [in, coil]
+    name: Pickup coil
+    why: >
+      Thousands of turns of thin wire. A coil resists fast changes, so the higher the pitch, the more it holds back.
+      That's what gives the tone knob something to work against.
+
+  PUR:
+    kind: resistor
+    value: 6k
+    pins: [coil, a]
+    name: Pickup wire
+    why: All that thin wire adds up to a few thousand ohms.
+
+  CABLE:
+    kind: capacitor
+    value: 500p
+    pins: [a, gnd]
+    name: Guitar cable
+    why: A guitar cable acts like a small capacitor, and with the pickup's coil it gives the guitar a little sparkle peak.
+
+  TONE:
+    kind: pot
+    value: 250k
+    taper: audio
+    pins: [a, t, t]
+    position: 1
+    name: Tone knob
+    why: >
+      A resistor you can vary. On 10 it's 250k and the capacitor barely touches the sound. Turn it down and it
+      opens a path for treble to drain to ground.
+    knob: { label: Tone, low: Dark, high: Bright }
+
+  CT:
+    kind: capacitor
+    value: 22n
+    pins: [t, gnd]
+    name: Tone capacitor
+    why: Treble passes through a capacitor easily and bass doesn't, so this drains only the treble.
+
+  AMP:
+    kind: resistor
+    value: 1M
+    pins: [a, gnd]
+    name: Your amp
+    why: What your amp looks like to the guitar.
+
+output: a

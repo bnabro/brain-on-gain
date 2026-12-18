@@ -2,47 +2,84 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Your Brain on Gain</title>
-<meta name="claude:search" content="Your Brain on Gain: an interactive beginner lesson that builds a guitar overdrive pedal one part at a time. Guess what each part does, add it to the circuit, turn its value up and down and hear a real riff change, then design your own. Dark red page with a tappable schematic and a live waveform.">
+<title>Your Brain on Gain · How guitar pedals really work</title>
+<meta name="description" content="Learn how guitar pedals and amps work by hearing real circuits. Turn a knob, hear the riff change, and see exactly why. Two depths: plain words for players, the maths for engineers.">
+<meta name="claude:search" content="Your Brain on Gain front page: a short pitch, a live tone knob you can turn while a guitar riff plays, three core ideas linked to lessons, and two ways in, the course or building an overdrive pedal.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@85..110,400..800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<header>
+<body class="splash">
+<header class="top">
   <p class="brand">Your Brain on Gain</p>
-  <p class="sub">Build an overdrive pedal from nothing. No electronics knowledge needed. <a href="course.html">Then take the course, from the beginning</a></p>
-  <nav id="steps" aria-label="Lesson steps"></nav>
+  <nav aria-label="Site"><a href="course.html">The course</a><a href="overdrive.html">Build an overdrive</a></nav>
 </header>
 <main>
-  <section id="bench" aria-label="Your circuit">
-    <div id="player">
-      <button id="play" class="solid">Play</button>
-      <span id="riffs" class="group" role="group" aria-label="Riff"></span>
-      <span id="ab" class="group" role="group" aria-label="Compare"></span>
-      <label class="check" id="realwrap"><input type="checkbox" id="real"> Real volume (some versions get very quiet)</label>
-      <span id="msg" role="status"></span>
+  <section class="hero">
+    <h1>Hear what's inside your pedals.</h1>
+    <p class="lead">Every guitar pedal is a handful of parts reshaping a tiny voltage from your strings. Here you can see every one of those parts, turn its knob, and hear a real riff change, because the circuit is being solved live in your browser.</p>
+    <p class="actions"><a class="button go" href="course.html">Start the course</a> <a class="button" href="overdrive.html">Build an overdrive pedal</a></p>
+  </section>
+
+  <section class="demo box" aria-labelledby="demo-title">
+    <div class="demo-text">
+      <p class="tag">Try it</p>
+      <h2 id="demo-title">The tone knob on your guitar</h2>
+      <p>Two parts: a knob and a capacitor. Press Play and turn the knob down. The capacitor drains treble away, and the knob decides how much it's allowed to. Then try it all the way down.</p>
+      <div id="player">
+        <button id="play" class="solid">Play</button>
+        <span id="msg" role="status"></span>
+      </div>
+      <div class="ctl">
+        <label class="top" for="tone"><span>Tone</span><output id="tone-out">10</output></label>
+        <input type="range" id="tone" min="0" max="1000" value="1000" aria-valuetext="10">
+        <div class="ends"><span>Dark</span><span>Bright</span></div>
+      </div>
+      <p class="now" id="now"></p>
+      <p class="small">That's the first idea in lesson 1. <a href="learn.html?lesson=guitar-knobs">Take the full lesson</a>, with your pickup's coil and the volume knob too.</p>
     </div>
-    <figure>
-      <svg id="circuit" viewBox="0 0 760 380" role="group" aria-label="The circuit so far. Select a part to read about it."></svg>
-      <figcaption id="tip">Tap any part to go back to its explanation.</figcaption>
-    </figure>
-    <div class="screens">
-      <figure><svg id="scope" role="img" aria-label="Waveform"></svg><figcaption id="scopecap"></figcaption></figure>
-      <figure id="curvebox" hidden><svg id="curve" role="img" aria-label="Boost at each pitch"></svg><figcaption>How much each pitch gets boosted, from low notes to high.</figcaption></figure>
+    <div class="demo-pics">
+      <figure><svg id="circuit" viewBox="0 0 560 250" role="img" aria-label="A guitar pickup, a tone knob with a capacitor to ground, and a cable, feeding an amp."></svg></figure>
+      <figure><svg id="curve" viewBox="0 0 600 220" role="img" aria-label="How loud each pitch comes out"></svg>
+        <figcaption>How loud each pitch comes out, low notes on the left, high on the right. <span class="key now-key">■</span> Your setting <span class="key old-key">■</span> Knob on 10</figcaption></figure>
     </div>
   </section>
-  <section id="panel" aria-live="polite"></section>
+
+  <section class="ideas" aria-label="Three ideas">
+    <article class="box">
+      <h2>Sound is a wiggling voltage</h2>
+      <p>Your pickup turns the strings' motion into a small voltage that wiggles hundreds or thousands of times a second. Every pedal is just parts that reshape those wiggles.</p>
+      <p><a href="learn.html?lesson=guitar-knobs">Lesson 1: your guitar's knobs</a></p>
+    </article>
+    <article class="box">
+      <h2>Parts choose the pitches</h2>
+      <p>Capacitors let fast wiggles through and hold back slow ones. Paired with a resistor, they decide which pitches get through: that's every tone knob and every filter.</p>
+      <p><a href="learn.html?lesson=filters">Lesson 4: reading a frequency curve</a></p>
+    </article>
+    <article class="box">
+      <h2>Distortion is running out of room</h2>
+      <p>Boost a signal further than a part can swing and its peaks get flattened. Flattening adds new pitches that weren't there before, and that's the sound of overdrive and fuzz.</p>
+      <p><a href="learn.html?lesson=harmonics">Lesson 8: what clipping really adds</a></p>
+    </article>
+  </section>
+
+  <section class="depths box" aria-labelledby="depths-title">
+    <h2 id="depths-title">Two depths, one course</h2>
+    <div class="two">
+      <div><p class="tag">Player</p><p>Every part explained in plain words, no maths. Hear what it does, see why, and come away knowing what to look for in a pedal.</p></div>
+      <div><p class="tag">Engineer</p><p>The same circuits with the formulas. Work out the numbers yourself and the simulator checks your answer. A gentle way into electrical engineering.</p></div>
+    </div>
+    <p class="actions"><a class="button go" href="course.html">See the course</a></p>
+  </section>
 </main>
 <footer>
-  <p id="version">Version <b>{{COMMIT}}</b>, built <time id="built" datetime="{{BUILT}}">{{BUILT}}</time></p>
-  <p>The sound is calculated live in your browser from the part values. An automated test compares those calculations with ngspice, a standard circuit simulator. Parts are generic models, and you're hearing a simple speaker-style filter with no amp, so a real pedal into a real amp will differ.</p>
-  <p>“Tube Screamer” is a trademark of its owner, used here only to describe the style of circuit. This site isn't affiliated with or endorsed by them. Dry guitar by Mike Oliphant, from <a href="https://github.com/mikeoliphant/DryGuitarSamples">DryGuitarSamples</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted in level and processed through the circuit.</p>
+  <p><b>How it's built.</b> Each circuit is one description of real parts, solved in your browser as you listen. An automated test checks the browser's answers against ngspice, a standard circuit simulator, and checks that every number a lesson states is true.</p>
+  <p>Parts are generic models, and you're hearing a simple speaker-style filter with no amp, so a real guitar into a real amp will differ. Dry guitar by Mike Oliphant, from <a href="https://github.com/mikeoliphant/DryGuitarSamples">DryGuitarSamples</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted in level and processed through the circuit.</p>
+  <p id="version">Version <b>{{COMMIT}}</b>, built <time datetime="{{BUILT}}">{{BUILT}}</time></p>
 </footer>
 <script src="sound.js"></script>
 <script src="circuit.js"></script>
-<script src="pedal.js"></script>
-<script src="lesson.js"></script>
-<script src="app.js"></script>
+<script src="lessonkit.js"></script>
+<script src="splash.js"></script>
 </body>
 </html>

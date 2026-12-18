@@ -1,6 +1,6 @@
 # Lesson 7. Steps are shown at both depths unless they say `depth: engineer`.
 # `engineer:` sections and `predict:` questions only appear at the Engineer depth.
-# The same circuit drives the front page (index.html) and the tone page (tone.html).
+# The same circuit drives the build-a-pedal page (overdrive.html) and the tone page (tone.html).
 # Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
 
 id: tube-screamer

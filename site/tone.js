@@ -277,7 +277,7 @@ function drawPanel() {
   if (s.free) h += `<p><button id="reset">Back to stock</button></p>`;
   if (s.deep) h += `<details><summary>The numbers</summary><p>${s.deep}</p></details>`;
   h += `<div id="about"></div><div class="next">` + (step ? `<button id="back">Back</button>` : "") +
-       (step < STEPS.length - 1 ? `<button id="next" class="go">Next: ${STEPS[step + 1].nav}</button>` : `<a class="go" href="index.html" style="padding:9px 14px;border-radius:6px;text-decoration:none">Back to the overdrive lesson</a>`) + `</div>`;
+       (step < STEPS.length - 1 ? `<button id="next" class="go">Next: ${STEPS[step + 1].nav}</button>` : `<a class="go" href="overdrive.html" style="padding:9px 14px;border-radius:6px;text-decoration:none">Back to the overdrive lesson</a>`) + `</div>`;
   $("panel").innerHTML = h;
   readout();
 }
