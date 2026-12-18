@@ -58,16 +58,19 @@
 
   // ---- the circuit, as a lesson sees it ----
   const SWEEP = Array.from({ length: 241 }, (_, i) => 30 * Math.pow(600, i / 240)); // 30 Hz to 18 kHz
-  function env(doc, settings, compare) {
+  function env(doc, settings, compare, extra = {}) {
     const value = (id) => (settings && id in settings ? settings[id] : doc.parts[id].kind === "pot" ? doc.parts[id].position : doc.parts[id].value);
     const pot = (id) => { const p = doc.parts[id]; if (p?.kind !== "pot") throw Error(`${id} isn't a knob`); return p; };
     const track = (id) => (settings && settings[id + ".track"]) || pot(id).value;
     const share = (id) => C.taper(pot(id).taper, value(id));
-    const curve = {}, at = (set, f) => C.response(doc, set, [f])[0];
+    const curve = {}, at = (set, f, node) => C.response(doc, set, [f], node)[0];
+    let rest = null;
     const sweep = (set = settings) => (curve[JSON.stringify(set)] ??= C.response(doc, set, SWEEP));
-    const vars = { pi: Math.PI };
+    const vars = { pi: Math.PI, ...extra };
     for (const id in doc.parts) if (doc.parts[id].kind !== "opamp" && doc.parts[id].kind !== "input" && doc.parts[id].kind !== "diode") vars[id] = value(id);
     for (const id in doc.parts) if (doc.parts[id].kind === "pot") vars[id + ".track"] = track(id);
+    for (const id in doc.parts) if (doc.parts[id].kind === "input") vars[id] = settings?.[id] ?? 1;      // how hard the input pushes
+    for (const id in doc.parts) if (doc.parts[id].kind === "transistor") vars[id + ".bf"] = doc.parts[id].model.bf; // its current gain
     const funcs = {
       sqrt: Math.sqrt, log10: Math.log10, abs: Math.abs, min: Math.min, max: Math.max,
       par: (...r) => 1 / r.reduce((s, x) => s + 1 / x, 0),            // resistors side by side
@@ -75,12 +78,20 @@
       share,                                                         // fraction of a knob's track below its wiper
       below: (id) => Math.max(track(id) * share(id), 1),             // ohms from a knob's first pin to its wiper
       above: (id) => Math.max(track(id) * (1 - share(id)), 1),       // ohms from its wiper to its last pin
-      ratio: (f) => at(settings, f),                                 // output ÷ input at a pitch
-      gain: (f) => 20 * Math.log10(at(settings, f)),                 // the same in dB
+      ratio: (f, node) => at(settings, f, node),                     // output (or a named point) ÷ input at a pitch
+      gain: (f, node) => 20 * Math.log10(at(settings, f, node)),     // the same in dB
+      dc: (node) => (rest ??= C.operating(doc, settings))[node] ?? 0, // the voltage at a point with no signal
       change: (f) => 20 * Math.log10(at(settings, f) / at(compare || settings, f)), // dB against the comparison
       swing: (id, a, b, f) => 20 * Math.log10(at({ ...settings, [id]: b }, f) / at({ ...settings, [id]: a }, f)),
       peak: () => { const g = sweep(); let k = 0; for (let j = 1; j < g.length; j++) if (g[j] > g[k]) k = j; return SWEEP[k]; },
       peakgain: () => 20 * Math.log10(Math.max(...sweep())),
+      bass: () => { // where the bass has fallen 3 dB below the level at 1 kHz
+        const g = sweep(), ref = at(settings, 1000) / Math.SQRT2;
+        for (let j = 0; j < SWEEP.length - 1; j++) if (g[j + 1] >= ref && SWEEP[j + 1] <= 1000) {
+          const t = (ref - g[j]) / (g[j + 1] - g[j]); return SWEEP[j] * Math.pow(SWEEP[j + 1] / SWEEP[j], t);
+        }
+        return SWEEP[0];
+      },
       corner: () => { // where the treble has fallen 3 dB below the level at 100 Hz
         const g = sweep(), ref = at(settings, 100) / Math.SQRT2;
         for (let j = SWEEP.length - 1; j > 0; j--) if (g[j - 1] >= ref && SWEEP[j - 1] >= 100) {
@@ -104,6 +115,8 @@
     farads: (v) => (v >= 1e-6 ? sig(v * 1e6, 2) + " µF" : v >= 1e-9 ? sig(v * 1e9, 2) + " nF" : sig(v * 1e12, 2) + " pF"),
     henries: (v) => sig(v, 3) + " H",
     times: (v) => (v < 10 ? sig(v, 2) : Math.round(v)) + "×",
+    volts: (v) => (Math.abs(v) < 0.1 ? sig(v * 1000, 2) + " mV" : (Math.abs(v) < 1 ? sig(v, 2) : sig(v, 3)) + " V"),
+    ma: (v) => sig(v * 1000, 2) + " mA",
     knob: (v) => (v * 10).toFixed(1).replace(/\.0$/, ""),
     n: (v) => String(sig(v, 3)),
   };

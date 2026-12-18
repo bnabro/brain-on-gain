@@ -1,0 +1,249 @@
+# Lesson 3. Steps are shown at both depths unless they say `depth: engineer`.
+# `engineer:` sections and `predict:` questions only appear at the Engineer depth.
+# Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
+
+id: clean-boost
+number: 3
+title: A one-transistor clean boost
+summary: Your first transistor. How it amplifies, how it's set up to rest, how much it boosts, and when it runs out of room.
+listen: dry
+input_volts: 0.15       # a typical single-coil pickup, at its loudest
+
+controls:
+  IN: { label: Pickup output, min: 0.25, max: 5, log: true, show: volts, scale: 0.15, low: Gentle, high: Hot }
+  R1: { min: 100k, max: 1M, log: true, show: ohms, low: Collector lower, high: Collector higher }
+  R2: { min: 10k, max: 100k, log: true, show: ohms, low: Collector higher, high: Collector lower }
+  RC: { min: 2.2k, max: 22k, log: true, show: ohms, low: Less boost, high: More boost }
+  RE: { min: 47, max: 2.2k, log: true, show: ohms, low: More boost, high: Less boost }
+  CIN: { min: 4.7n, max: 1u, log: true, show: farads, low: Thinner bass, high: Fuller bass }
+  BOOST: { min: 0, max: 1, show: knob, low: "0", high: "10" }
+
+curve: { min: -10, max: 40 }
+
+steps:
+  - id: valve
+    nav: Transistor
+    title: A valve for current
+    parts: [Q1]
+    set: { IN: 1, BOOST: 1 }
+    real: true
+    compare: { labels: [Through the boost, Your guitar straight in], bypass: true }
+    lead: >
+      A transistor has three legs: the <b>base</b>, the <b>collector</b> and the <b>emitter</b>. A tiny current
+      into the base lets a much bigger current flow from the collector to the emitter, about {Q1.bf|n} times
+      bigger. Wiggle the base, and the big current wiggles in step. That's amplification.
+    now: With the Boost knob on {BOOST|knob}, your guitar comes out about {ratio(1000)|times} bigger, or {gain(1000)|db}.
+    try: Real volume is on, so you hear the actual jump. Switch between the two.
+    after:
+      - title: What a clean boost is for
+        text: >
+          Making your guitar louder without changing its character much. Into an amp that's already close to
+          breaking up, a boost pushes it over the edge. Into a clean amp, it's just louder.
+    engineer:
+      - title: Why it isn't 400 times
+        text: >
+          The transistor alone would amplify enormously, and unpredictably: its current gain varies a lot from
+          one part to the next and with temperature. The resistors around it give most of that up in exchange
+          for a gain that's steady and set by their values. Trading raw gain for predictability like this is
+          called <b>negative feedback</b>, and nearly every amplifier does it.
+
+  - id: bias
+    nav: Bias
+    title: Setting the resting point
+    parts: [R1, R2]
+    controls: [R1]
+    set: { R1: 430k }
+    lead: >
+      A guitar signal swings both up and down, but a transistor only conducts one way. So before any signal
+      arrives, two resistors switch it partly on and park its collector around the middle of the battery.
+      The signal then swings it up and down from there.
+    now: At rest, the base sits at {dc("b")|volts} and the collector at {dc("c")|volts}, out of 9 V.
+    try: Move R1 and watch the collector voltage change. Then listen at the extremes.
+    after:
+      - title: Biasing
+        text: >
+          That resting point is called the <b>bias</b>. Park the collector too close to 9 V or too close to
+          0 V, and one half of the wave hits a limit sooner than the other, so the boost distorts early.
+    engineer:
+      - title: Two rules of thumb
+        text: >
+          The base voltage comes from the divider: 9 V × R2 ÷ (R1 + R2). The emitter sits about 0.65 V below
+          the base, because that's what it takes to turn a silicon junction on. The emitter resistor then sets
+          the current, and that current through the collector resistor sets how far the collector drops from 9 V.
+    predict:
+      ask: >
+        R1 is {R1|ohms} and R2 is {R2|ohms}, across a {BAT|volts} battery. What voltage does that divider put on
+        the base? (Ignore the tiny current the base draws.)
+      answer: BAT * R2 / (R1 + R2)
+      unit: volts
+      check: dc("b")
+      agree: 0.1
+      explain: >
+        The divider gives {answer|volts}. The simulated circuit sits at {check|volts}: the base draws a little
+        current through R1, which pulls it down slightly.
+
+  - id: collector
+    nav: Collector
+    depth: engineer
+    title: Where the collector rests
+    parts: [RE, RC]
+    lead: >
+      Engineers check the resting point by hand before building anything. Follow the current from the base
+      to the collector, one rule of thumb at a time.
+    now: "Collector at rest: {dc(\"c\")|volts}. Room to rise before it hits the battery: {BAT - dc(\"c\")|volts}."
+    engineer:
+      - title: Base, emitter, current, collector
+        text: >
+          Emitter voltage = base voltage − 0.65 V. Emitter current = emitter voltage ÷ R<sub>E</sub>. Nearly all
+          of it comes through the collector, so the collector sits at 9 V − R<sub>C</sub> × that current.
+    predict:
+      ask: >
+        The base is at {dc("b")|volts}. Using a 0.65 V drop to the emitter, a {RE|ohms} emitter resistor and a
+        {RC|ohms} collector resistor, where does the collector rest?
+      answer: BAT - RC * (dc("b") - 0.65) / RE
+      unit: volts
+      check: dc("c")
+      agree: 0.1
+      explain: >
+        The rules of thumb give {answer|volts}. The simulation says {check|volts}. The real drop from base to
+        emitter here is {dc("b") - dc("e")|volts}, not 0.65 V, and a small difference at the emitter is
+        multiplied by R<sub>C</sub> ÷ R<sub>E</sub> at the collector.
+
+  - id: gain
+    nav: Gain
+    title: How much boost
+    parts: [RC, RE]
+    controls: [RE]
+    set: { RE: 390 }
+    real: true
+    compare: { labels: [Your setting, Stock], stock: true }
+    lead: >
+      The boost comes from the collector and emitter resistors working as a pair. Make the emitter resistor
+      smaller and the boost goes up.
+    now: "Gain at the collector: {ratio(1000, \"c\")|times}, or {gain(1000, \"c\")|db}."
+    try: Real volume is on. Make the emitter resistor small, then compare with stock.
+    after:
+      - title: A ratio of two resistors
+        text: >
+          Roughly, the boost is the collector resistor divided by the emitter resistor: 10k ÷ 390 is about 26.
+          That's why this circuit is so dependable. Resistors are accurate and don't drift. Transistors vary a lot.
+    engineer:
+      - title: Three answers, each closer
+        text: >
+          The rule of thumb is R<sub>C</sub> ÷ R<sub>E</sub>. A better answer adds the transistor's own emitter
+          resistance, about 26 mV ÷ the emitter current, to R<sub>E</sub>. The best answer also notices that the
+          Boost knob and the amp hang off the collector too, alongside R<sub>C</sub>.
+    predict:
+      ask: >
+        The emitter current is {dc("e") / RE|ma}, so the transistor adds about {0.025865 / (dc("e") / RE)|ohms}
+        of its own. With R<sub>C</sub> = {RC|ohms} and R<sub>E</sub> = {RE|ohms}, what's the gain?
+      answer: RC / (RE + 0.025865 / (dc("e") / RE))
+      unit: times
+      check: ratio(1000, "c")
+      agree: 0.15
+      explain: >
+        That gives {answer|times}, closer than the {RC / RE|times} from R<sub>C</sub> ÷ R<sub>E</sub> alone. The
+        simulation says {check|times}: the Boost knob and the amp's input sit alongside the collector resistor
+        and take a little more.
+
+  - id: bass
+    nav: Bass
+    depth: engineer
+    title: Why the lowest notes get less
+    parts: [CIN, R1, R2]
+    controls: [CIN]
+    set: { CIN: 100n }
+    compare: { labels: [Your setting, Stock], stock: true }
+    lead: >
+      Look at the left end of the curve: the lowest notes get less boost. The input capacitor and everything
+      behind it form a filter that lets bass through less easily.
+    now: The bass starts dropping around {bass()|hz}.
+    engineer:
+      - title: What the capacitor sees
+        text: >
+          Looking in from the capacitor, R1, R2 and the transistor's base all lead to ground side by side. The
+          base looks like about {Q1.bf|n} × (R<sub>E</sub> + the transistor's own resistance), because the base
+          current is that many times smaller than the emitter current.
+    predict:
+      ask: >
+        R1 ({R1|ohms}), R2 ({R2|ohms}) and the base (about {Q1.bf * (RE + 0.025865 / (dc("e") / RE))|ohms}) side by
+        side make {par(R1, R2, Q1.bf * (RE + 0.025865 / (dc("e") / RE)))|ohms}. With the {CIN|farads} input
+        capacitor, where does the bass start to drop? Use f = 1 ÷ (2π × R × C).
+      answer: 1 / (2 * pi * par(R1, R2, Q1.bf * (RE + 0.025865 / (dc("e") / RE))) * CIN)
+      unit: hz
+      check: bass()
+      agree: 0.2
+      explain: >
+        The formula gives {answer|hz}. The simulation is 3 dB down at {check|hz}. The output capacitor and the
+        Boost knob make a second, lower filter of their own, which takes a little more bass.
+
+  - id: headroom
+    nav: Headroom
+    title: When the boost runs out of room
+    parts: [Q1, RC]
+    controls: [IN]
+    set: { IN: 1 }
+    real: true
+    compare: { labels: [Your pickups, Gentle pickups], settings: { IN: 0.5 } }
+    lead: >
+      The collector can only swing between about 0 V and the 9 V battery. Boost a hot pickup twenty times,
+      and the peaks hit those limits and get flattened. That's the first taste of distortion, and some players
+      run a boost like this on purpose.
+    now: >
+      Your pickups peak around {IN * input_volts|volts}. Boosted about {ratio(1000, "c")|times}, that asks the
+      collector to swing {IN * input_volts * ratio(1000, "c")|volts}, and it has {BAT - dc("c")|volts} of room
+      above it.
+    try: Turn the pickup output up past about 0.2 V and listen to the tops of the notes. Then try the chords.
+    after:
+      - title: Headroom
+        text: >
+          The room between where a circuit rests and where it hits a limit is called <b>headroom</b>. More
+          battery voltage means more headroom, which is why some pedals run on 18 V.
+    engineer:
+      - title: Headroom in numbers
+        text: >
+          The collector rests at {dc("c")|volts}. It can rise to the battery, {BAT - dc("c")|volts} away, before
+          the transistor switches fully off, and fall until it's fully on, a little above the emitter. The smaller
+          of those two is the biggest clean swing. Divide it by the gain to get the biggest clean input:
+          about {(BAT - dc("c")) / ratio(1000, "c")|volts} here.
+
+  - id: design
+    nav: Design
+    title: Make it yours
+    free: true
+    controls: [IN, R1, R2, RC, RE, CIN, BOOST]
+    compare: { labels: [Your boost, Stock], stock: true }
+    lead: >
+      Every value here is a real part. Change the gain, the bias or the bass, and hear what happens. Keep an
+      eye on where the collector rests: the middle of the battery gives the most room.
+    now: >
+      Collector at rest: {dc("c")|volts}. Gain: {ratio(1000, "c")|times}. The bass starts dropping around {bass()|hz}.
+    try: Set the emitter resistor to 100 ohms for a big boost, then raise the pickup output and find where it starts to clip.
+
+drawing:
+  size: [760, 330]
+  boxes:
+    - [566, 70, 680, 262, Amp]
+  wires:
+    - [40, 70, 40, 40, 280, 40]
+    - [100, 180, 100, 150, 120, 150]
+    - [160, 150, 230, 150]
+    - [280, 100, 330, 100]
+    - [390, 100, 450, 100, 450, 130]
+    - [450, 250, 450, 270]
+    - [510, 100, 610, 100, 610, 140]
+  dots: [[190, 150], [190, 40], [280, 100]]
+  grounds: [[40, 130], [100, 240], [190, 260], [280, 280], [450, 270], [610, 220]]
+  text: [[120, 30, "+9 V", start]]
+  parts:
+    BAT: { from: [40, 70], to: [40, 130], short: Battery, label: [26, 0, start] }
+    IN: { from: [100, 180], to: [100, 240], short: Guitar, label: [-28, 0, end] }
+    CIN: { from: [120, 150], to: [160, 150], short: Input }
+    R1: { from: [190, 40], to: [190, 150], short: R1, label: [-16, 0, end] }
+    R2: { from: [190, 150], to: [190, 260], short: R2, label: [-16, 0, end] }
+    Q1: { at: [260, 150], short: Transistor }
+    RC: { from: [280, 40], to: [280, 100], short: RC }
+    RE: { from: [280, 200], to: [280, 280], short: RE }
+    COUT: { from: [330, 100], to: [390, 100], short: Output }
+    BOOST: { from: [450, 250], to: [450, 130], short: Boost, wiper: { side: right, reach: 510, then: [[510, 100]] }, label: [-18, 0, end] }
+    AMP: { from: [610, 140], to: [610, 220], label: [16, 0, start] }

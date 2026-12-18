@@ -9,12 +9,13 @@ process.stdin.on("data", (d) => (text += d)).on("end", () => {
     settings = { ...settings, ...(step.set || {}) };
     const c = step.compare || {};
     const compare = c.stock ? {} : c.settings ? { ...settings, ...c.settings } : null;
-    const e = K.env(doc, settings, compare), r = { id: step.id, text: {} };
+    const extra = { input_volts: lesson.input_volts };
+    const e = K.env(doc, settings, compare, extra), r = { id: step.id, text: {} };
     try {
       for (const key of ["lead", "now", "try"]) if (step[key]) r.text[key] = K.fill(step[key], e);
       for (const part of [...(step.after || []), ...(step.engineer || [])]) r.text[part.title] = K.fill(part.text, e);
       if (step.predict) {
-        const q = step.predict, qe = K.env(doc, { ...settings, ...(q.set || {}) });
+        const q = step.predict, qe = K.env(doc, { ...settings, ...(q.set || {}) }, null, extra);
         const answer = K.calc(q.answer, qe), check = K.calc(q.check, qe);
         qe.vars.answer = answer; qe.vars.check = check;
         r.question = { ask: K.fill(q.ask, qe), answer, check, agree: q.agree ?? 0.15, explain: K.fill(q.explain, qe) };

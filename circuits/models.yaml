@@ -33,3 +33,16 @@ diode:
     n: 1.3
     rs: 0
     cjo: 1.0e-12
+
+# Transistors: Ebers-Moll with base resistance. Junction capacitance is fixed in the browser;
+# ngspice also varies it with voltage. These are simplified, generic models.
+transistor:
+  small-npn:
+    about: A general-purpose small silicon NPN transistor, like a 2N3904.
+    type: npn
+    is: 6.7e-15     # saturation current, amps
+    bf: 400         # current gain, forward
+    br: 0.74        # current gain, backwards
+    rb: 10          # base resistance, ohms
+    cje: 4.5e-12    # base-emitter capacitance
+    cjc: 3.6e-12    # base-collector capacitance

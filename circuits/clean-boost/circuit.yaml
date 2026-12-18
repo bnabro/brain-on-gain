@@ -1,0 +1,101 @@
+title: A one-transistor clean boost
+about: >
+  A single transistor, four resistors and two capacitors: the classic recipe for making your
+  guitar louder without (much) changing its sound. Turn it up into an amp that's already on
+  the edge, and the amp does the rest.
+
+parts:
+  BAT:
+    kind: battery
+    value: 9
+    pins: [vcc, gnd]
+    name: 9 V battery
+    why: Powers the transistor. Everything the boost does happens between 0 and 9 volts.
+
+  IN:
+    kind: input
+    pins: [guitar, gnd]
+    name: Your guitar
+    why: The signal from your pickups, a few tenths of a volt at most.
+
+  CIN:
+    kind: capacitor
+    value: 100n
+    pins: [guitar, b]
+    name: Input capacitor
+    why: >
+      Lets the guitar's wiggles through but blocks steady voltage, so the guitar doesn't
+      disturb the transistor's resting point and the transistor doesn't push DC into your pickups.
+
+  R1:
+    kind: resistor
+    value: 430k
+    pins: [vcc, b]
+    name: Top bias resistor
+    why: With R2, holds the base at a fixed resting voltage, just enough to switch the transistor partly on.
+    group: bias
+
+  R2:
+    kind: resistor
+    value: 43k
+    pins: [b, gnd]
+    name: Bottom bias resistor
+    why: The other half of the divider that sets the base voltage.
+    group: bias
+
+  Q1:
+    kind: transistor
+    model: small-npn
+    pins: { collector: c, base: b, emitter: e }
+    name: Transistor
+    why: >
+      A valve for current. A tiny current into the base lets a current about 400 times bigger
+      flow from collector to emitter. Wiggle the base, and the big current wiggles with it.
+
+  RC:
+    kind: resistor
+    value: 10k
+    pins: [vcc, c]
+    name: Collector resistor
+    why: >
+      Turns the transistor's changing current back into a changing voltage. The bigger it is,
+      the bigger the voltage swing for the same change in current.
+    group: gain
+
+  RE:
+    kind: resistor
+    value: 390
+    pins: [e, gnd]
+    name: Emitter resistor
+    why: >
+      Sets the gain, together with the collector resistor, and keeps it steady from one
+      transistor to the next. Smaller means more boost.
+    group: gain
+
+  COUT:
+    kind: capacitor
+    value: 100n
+    pins: [c, v]
+    name: Output capacitor
+    why: Passes the boosted signal on but blocks the collector's resting voltage.
+
+  BOOST:
+    kind: pot
+    value: 100k
+    taper: audio
+    pins: [gnd, out, v]
+    position: 1
+    name: Boost knob
+    why: >
+      A volume knob on the output. The transistor always boosts by the same amount; this
+      decides how much of that reaches your amp.
+    knob: { label: Boost, low: "0", high: "10" }
+
+  AMP:
+    kind: resistor
+    value: 1M
+    pins: [out, gnd]
+    name: Amp input
+    why: "What your amp looks like to the pedal: a million ohms to ground."
+
+output: out

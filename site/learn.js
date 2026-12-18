@@ -17,6 +17,7 @@ function stockSettings() {
   const s = {};
   for (const [pid, p] of Object.entries(doc.parts)) {
     if (p.kind === "pot") { s[pid] = p.position; s[pid + ".track"] = p.value; }
+    else if (p.kind === "input") s[pid] = 1;
     else if ("value" in p && p.kind !== "opamp" && p.kind !== "diode") s[pid] = p.value;
   }
   return s;
@@ -28,7 +29,8 @@ function compareSettings() {
   return c.stock ? { ...stock } : { ...values, ...c.settings };
 }
 const hasOther = () => !!current().compare;
-const env = () => K.env(doc, values, compareSettings());
+const extra = () => ({ input_volts: lesson.input_volts });
+const env = () => K.env(doc, values, compareSettings(), extra());
 
 // ---------- sound ----------
 let ctx, on = false, startAt = 0, live = {}, busy = false;
@@ -162,6 +164,7 @@ function valueText(pid) {
   if (p.kind === "resistor") return F.ohms(v);
   if (p.kind === "capacitor") return F.farads(v);
   if (p.kind === "inductor") return F.henries(v);
+  if (p.kind === "transistor") return p.model.type === "pnp" ? "PNP" : "NPN";
   return "";
 }
 function drawCircuit() {
@@ -175,7 +178,18 @@ function drawCircuit() {
   for (const [x, y] of d.grounds || []) s += ln(`M${x} ${y}v6M${x - 14} ${y + 6}h28M${x - 9} ${y + 12}h18M${x - 4} ${y + 18}h8`);
   for (const [x, y, t, a] of d.text || []) s += tx(x, y, t, SOFT, a || "start", 13);
   for (const [pid, g] of Object.entries(d.parts)) {
-    const p = doc.parts[pid], c = col(pid), [a, b] = [g.from, g.to];
+    const p = doc.parts[pid], c = col(pid);
+    if (p.kind === "transistor") { // centre at g.at: base to the left, collector up, emitter down
+      const [x, y] = g.at, pnp = p.model.type === "pnp", arrow = pnp ? `M${x + 2} ${y + 13}l3 -12l7 9z` : `M${x + 20} ${y + 50}l-10 -3l5 -8z`;
+      let body = `<circle cx="${x + 4}" cy="${y}" r="27" fill="none" stroke="${c}" stroke-width="2"/>` +
+        ln(`M${x - 30} ${y}H${x - 8}M${x - 8} ${y - 16}V${y + 16}`, c, 3) +
+        ln(`M${x - 8} ${y - 8}L${x + 20} ${y - 30}V${y - 50}M${x - 8} ${y + 8}L${x + 20} ${y + 30}V${y + 50}`, c) + `<path d="${arrow}" fill="${c}"/>`;
+      const [dx, dy, anchor] = g.label || [38, 0, "start"];
+      body += tx(x + dx, y + dy - 4, g.short ?? "", c, anchor, 14) + tx(x + dx, y + dy + 13, valueText(pid), c, anchor, 13);
+      s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${p.name}">${body}</g>`;
+      continue;
+    }
+    const [a, b] = [g.from, g.to];
     let body = symbol(p.kind, a, b, c);
     if (p.kind === "pot" && g.wiper) { // the wiper sits where the knob has put it along the track
       const share = C.taper(p.taper, values[pid]), wx = a[0] + (b[0] - a[0]) * share, wy = a[1] + (b[1] - a[1]) * share;
@@ -214,7 +228,7 @@ function drawCurve() {
 
 // ---------- the panel ----------
 function control(pid) {
-  const c = lesson.controls[pid], v = values[pid], name = c.label || (doc.parts[pid]?.knob?.label ?? doc.parts[pid]?.name ?? pid), show = F[c.show] || F.n;
+  const c = lesson.controls[pid], v = values[pid], name = c.label || (doc.parts[pid]?.knob?.label ?? doc.parts[pid]?.name ?? pid), show = (x) => (F[c.show] || F.n)(x * (c.scale ?? 1));
   const pos = c.log ? Math.log(v / c.min) / Math.log(c.max / c.min) : (v - c.min) / (c.max - c.min), dom = pid.replace(".", "-");
   return `<div class="ctl"><label class="top" for="c-${dom}"><span>${name}</span><output id="o-${dom}">${show(v)}</output></label>
     <input type="range" id="c-${dom}" data-id="${pid}" min="0" max="1000" value="${Math.round(pos * 1000)}" aria-valuetext="${show(v)}">
@@ -223,7 +237,7 @@ function control(pid) {
 function fill(text) { try { return K.fill(text, env()); } catch (e) { return text; } }
 function readout() { const el = $("now"), n = current().now; if (el && n) el.innerHTML = fill(n); }
 function question(s) {
-  const q = s.predict, e = K.env(doc, { ...values, ...(q.set || {}) }), a = answers[s.id];
+  const q = s.predict, e = K.env(doc, { ...values, ...(q.set || {}) }, null, extra()), a = answers[s.id];
   let h = `<div class="box predict"><p class="tag">Work it out</p><p>${K.fill(q.ask, e)}</p>`;
   if (a?.right || a?.shown) {
     e.vars.answer = K.calc(q.answer, e); e.vars.check = K.calc(q.check, e);
@@ -304,7 +318,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("submit", (e) => {
   if (e.target.id !== "answer") return;
   e.preventDefault();
-  const s = current(), q = s.predict, ev = K.env(doc, { ...values, ...(q.set || {}) }), want = K.calc(q.answer, ev);
+  const s = current(), q = s.predict, ev = K.env(doc, { ...values, ...(q.set || {}) }, null, extra()), want = K.calc(q.answer, ev);
   const got = K.readAnswer($("guess").value, q.unit), a = (answers[s.id] ??= { tries: 0 });
   if (got == null) { a.tries = Math.max(a.tries, 1); a.text = "That doesn't look like a number. Try something like the example."; return drawPanel(); }
   a.tries++;
@@ -320,7 +334,7 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "real") { real = e.target.checked; return mix(); }
   const pid = e.target.dataset.id;
   if (!pid || e.target.type !== "range") return;
-  const c = lesson.controls[pid], u = e.target.value / 1000, show = F[c.show] || F.n, dom = pid.replace(".", "-");
+  const c = lesson.controls[pid], u = e.target.value / 1000, show = (x) => (F[c.show] || F.n)(x * (c.scale ?? 1)), dom = pid.replace(".", "-");
   values[pid] = c.log ? c.min * Math.pow(c.max / c.min, u) : c.min + (c.max - c.min) * u;
   $(`o-${dom}`).textContent = show(values[pid]);
   e.target.setAttribute("aria-valuetext", show(values[pid]));
