@@ -1,0 +1,166 @@
+title: A two-transistor fuzz
+about: >
+  The classic two-transistor fuzz, with your guitar in front of it. Two boosts back to back give far
+  more gain than a guitar signal can survive, so it's squashed almost flat. One resistor ties the two
+  transistors together, and the guitar's own volume knob turns out to be part of the circuit.
+
+parts:
+  # ---- your guitar (the same parts as lesson 1) ----
+  IN:
+    kind: input
+    pins: [emf, gnd]
+    name: Vibrating strings
+    why: The voltage the strings push around the pickup's coil.
+    group: guitar
+
+  PUL:
+    kind: inductor
+    value: 2.5
+    pins: [emf, coil]
+    name: Pickup coil
+    why: Thousands of turns of thin wire. It resists fast changes, so it holds back treble a little.
+    group: guitar
+
+  PUR:
+    kind: resistor
+    value: 6k
+    pins: [coil, hot]
+    name: Pickup wire resistance
+    why: All that thin wire adds up to a few thousand ohms.
+    group: guitar
+
+  PUC:
+    kind: capacitor
+    value: 100p
+    pins: [hot, gnd]
+    name: Pickup's own capacitance
+    why: The turns of wire sit so close together that they act like a tiny capacitor.
+    group: guitar
+
+  GVOL:
+    kind: pot
+    value: 250k
+    taper: audio
+    pins: [gnd, jack, hot]
+    position: 1
+    name: Guitar volume knob
+    why: >
+      The volume knob on your guitar. Into a fuzz, it does more than turn things down: its resistance
+      becomes part of the fuzz's input.
+    knob: { label: Guitar volume, low: "0", high: "10" }
+    group: guitar
+
+  CABLE:
+    kind: capacitor
+    value: 500p
+    pins: [jack, gnd]
+    name: Cable capacitance
+    why: About 15 feet of guitar cable.
+    group: guitar
+
+  # ---- the fuzz ----
+  BAT:
+    kind: battery
+    value: 9
+    pins: [vcc, gnd]
+    name: 9 V battery
+    why: Powers both transistors.
+
+  C1:
+    kind: capacitor
+    value: 2.2u
+    pins: [jack, b1]
+    name: Input capacitor
+    why: Passes the guitar signal in, and keeps the fuzz's resting voltages away from your pickups.
+
+  Q1:
+    kind: transistor
+    model: germanium-npn
+    pins: { collector: c1, base: b1, emitter: gnd }
+    name: First transistor
+    why: >
+      A boost with its emitter straight to ground and nothing to hold its gain back. It amplifies the
+      guitar enormously, and its output goes straight into the second transistor.
+
+  R1:
+    kind: resistor
+    value: 33k
+    pins: [vcc, c1]
+    name: First collector resistor
+    why: Turns the first transistor's current into a voltage, which drives the second transistor's base.
+
+  Q2:
+    kind: transistor
+    model: germanium-npn
+    pins: { collector: c2, base: c1, emitter: e2 }
+    name: Second transistor
+    why: A second boost, wired directly to the first. Between them, they have far more gain than the guitar can take.
+
+  R3:
+    kind: resistor
+    value: 8.2k
+    pins: [c2, x]
+    name: Second collector resistor
+    why: Most of the second transistor's collector load. It sets where the second transistor rests.
+
+  R2:
+    kind: resistor
+    value: 470
+    pins: [x, vcc]
+    name: Output resistor
+    why: >
+      The small part of the collector load. The output is taken from between this and the 8.2k, so the
+      pedal only passes on a small slice of the second transistor's swing.
+
+  FUZZ:
+    kind: pot
+    value: 1k
+    pins: [gnd, w, e2]
+    position: 1
+    name: Fuzz knob
+    why: >
+      A 1k track from the second transistor's emitter to ground, with its wiper going to a big capacitor.
+      Turned up, the capacitor shorts out the track for audio, so the second transistor boosts as hard as it can.
+    knob: { label: Fuzz, low: "0", high: "10" }
+
+  C2:
+    kind: capacitor
+    value: 22u
+    pins: [w, gnd]
+    name: Fuzz capacitor
+    why: A big capacitor that lets audio around part of the fuzz track, while steady current still has to go through it.
+
+  R4:
+    kind: resistor
+    value: 100k
+    pins: [e2, b1]
+    name: Feedback resistor
+    why: >
+      Ties the two transistors together: from the second transistor's emitter back to the first one's base.
+      It sets where both of them rest, and it calms the gain.
+
+  C3:
+    kind: capacitor
+    value: 10n
+    pins: [x, v]
+    name: Output capacitor
+    why: Passes the fuzz on, and blocks the resting voltage.
+
+  VOL:
+    kind: pot
+    value: 500k
+    taper: audio
+    pins: [gnd, out, v]
+    position: 1
+    name: Volume knob
+    why: The fuzz's own output level.
+    knob: { label: Volume, low: "0", high: "10" }
+
+  AMP:
+    kind: resistor
+    value: 1M
+    pins: [out, gnd]
+    name: Amp input
+    why: "What your amp looks like to the pedal: a million ohms to ground."
+
+output: out

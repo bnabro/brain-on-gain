@@ -26,8 +26,15 @@ def check(lesson, doc):
     parts = doc["parts"]
     knobs = {pid for pid, p in parts.items() if p["kind"] == "pot"}
     settable = set(parts) | {k + ".track" for k in knobs}  # an input's "value" is how hard it pushes
+    settable |= {pid + ".model" for pid, p in parts.items() if p["kind"] in ("transistor", "diode")}
     where = lambda step: f"step {step.get('id', '?')}"
     for pid, c in (lesson.get("controls") or {}).items():
+        if "choices" in c:  # buttons that each set several things at once
+            for label, change in c["choices"]:
+                for key in change:
+                    if key not in settable:
+                        raise CircuitError(f"control {pid}, choice {label}: sets {key}, which isn't in the circuit")
+            continue
         if pid not in settable:
             raise CircuitError(f"control {pid}: no such part")
         if number(c["min"]) >= number(c["max"]):
@@ -68,8 +75,9 @@ def check(lesson, doc):
 def for_browser(name):
     lesson, doc = load(name)
     out = dict(lesson)
-    out["controls"] = {pid: {**c, "min": number(c["min"]), "max": number(c["max"])} for pid, c in (lesson.get("controls") or {}).items()}
-    nums = lambda d: {k: number(v) for k, v in (d or {}).items()}  # "430k" -> 430000.0
+    out["controls"] = {pid: (c if "choices" in c else {**c, "min": number(c["min"]), "max": number(c["max"])})
+                       for pid, c in (lesson.get("controls") or {}).items()}
+    nums = lambda d: {k: (str(v) if k.endswith(".model") else number(v)) for k, v in (d or {}).items()}  # "430k" -> 430000.0
     out["steps"] = []
     for step in lesson["steps"]:
         step = dict(step)

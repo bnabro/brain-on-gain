@@ -265,3 +265,50 @@ def test_transistor_sound_matches_ngspice(level):
     error = np.std(got[skip:] - want[skip:len(got)]) / np.std(want[skip:])
     print(level, f"peak {abs(want).max():.2f} V, error {error:.3%}")
     assert error < .02
+
+
+FUZZ = circuit.load("fuzz")
+SILICON = {"Q1.model": "silicon-npn", "Q2.model": "silicon-npn"}
+
+
+def operating_point(doc, settings):
+    text = circuit.netlist(doc, settings) + ".control\nop\nprint v(b1) v(c1) v(e2) v(c2)\n.endc\n.end\n"
+    WORK.mkdir(exist_ok=True)
+    (WORK / "fuzz_op.cir").write_text(text)
+    out = subprocess.run(["ngspice", "-b", str(WORK / "fuzz_op.cir")], capture_output=True, text=True).stdout
+    return {n: float(next(l for l in out.splitlines() if l.strip().startswith(f"v({n})")).split("=")[1]) for n in ("b1", "c1", "e2", "c2")}
+
+
+@pytest.mark.parametrize("settings", [{}, SILICON])
+def test_fuzz_rests_where_ngspice_says(settings):
+    want = operating_point(FUZZ, settings)
+    script = "const C=require('./site/circuit.js');let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{const j=JSON.parse(t);process.stdout.write(JSON.stringify(C.operating(j.doc,j.settings)))})"
+    got = json.loads(subprocess.run(["node", "-e", script], input=json.dumps({"doc": circuit.for_browser(FUZZ), "settings": settings}),
+                                    text=True, capture_output=True, check=True, cwd=ROOT).stdout)
+    for n, v in want.items():
+        assert got[n] == pytest.approx(v, abs=3e-3), n
+
+
+@pytest.mark.parametrize("settings", [{}, SILICON, {"FUZZ": 0.3, "GVOL": 0.6}])
+def test_fuzz_curve_matches_ngspice(settings):
+    f, v = run_text(circuit.netlist(FUZZ, settings), f"fuzz_ac_{len(settings)}", "ac dec 20 20 16k", ["v(out)"])
+    got = browser({"doc": circuit.for_browser(FUZZ), "settings": settings, "freqs": list(f.real)})["gain"]
+    assert np.max(abs(db(got) - db(abs(v)))) < .05
+
+
+@pytest.mark.parametrize("name,settings", [("germanium", {}), ("silicon", SILICON), ("cleaned_up", {"GVOL": 0.5})])
+def test_fuzz_sound_matches_ngspice(name, settings):
+    x = dry("lead")[: int(.4 * RATE)]
+    WORK.mkdir(exist_ok=True)
+    up, step = resample_poly(x, OVER, 1), 1 / (RATE * OVER)
+    table = WORK / f"fuzz_input_{name}.txt"
+    np.savetxt(table, np.c_[np.arange(len(up)) * step, up], fmt="%.8g")
+    source = (f'AIN %vd([IN+ IN-]) fin\n.model fin filesource (file="{table}" amploffset=[0] amplscale=[1] '
+              "timeoffset=0 timescale=1 timerelative=false amplstep=false)")
+    t, v = run_text(circuit.netlist(FUZZ, settings, source), f"fuzz_sound_{name}", f"tran {step:.9g} {len(x) / RATE:.9g} 0 {step:.9g}", ["v(out)"])
+    want = resample_poly(np.interp(np.arange(len(up)) * step, t, v), 1, OVER)
+    got = np.array(browser({"doc": circuit.for_browser(FUZZ), "settings": settings, "input": list(map(float, x))})["out"])
+    skip = int(.05 * RATE)
+    error = np.std(got[skip:] - want[skip:len(got)]) / np.std(want[skip:])
+    print(name, f"peak {abs(want).max():.2f} V, error {error:.3%}")
+    assert error < .03

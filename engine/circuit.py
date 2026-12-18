@@ -114,10 +114,12 @@ def settings(doc, changes=None):
             out[pid] = 1.0  # how hard the input pushes: the signal is multiplied by this
         elif "value" in p:
             out[pid] = number(p["value"])
+        if p["kind"] in ("transistor", "diode"):
+            out[pid + ".model"] = str(p["model"])  # which model it uses: settings can swap it
     for pid, v in (changes or {}).items():
         if pid not in out:
             raise CircuitError(f"there is no part called {pid}")
-        out[pid] = number(v)
+        out[pid] = str(v) if pid.endswith(".model") else number(v)
     return out
 
 
@@ -161,11 +163,13 @@ def netlist(doc, changes=None, source="", title=None):
             if pins[1] != pins[2]:
                 lines.append(f"R{pid}_2 {node(pins[1])} {node(pins[2])} {two:.9g}")
         elif k == "transistor":
-            m = str(p["model"])
+            m = v[pid + ".model"]
+            if m not in library["transistor"]:
+                raise CircuitError(f"{pid}: no transistor model {m!r} in models.yaml")
             transistors.add(m)
             lines.append(f"Q{pid} {node(pins['collector'])} {node(pins['base'])} {node(pins['emitter'])} {transistor_name(m)}")
         elif k == "diode":
-            m = str(p["model"])
+            m = v[pid + ".model"]
             diodes.add(m)
             lines.append(f"D{pid} {node(pins[0])} {node(pins[1])} {diode_name(m)}")
         elif k == "opamp":
@@ -189,7 +193,10 @@ def transistor_model(name, m):
     """Ebers-Moll in ngspice's Gummel-Poon model: everything it adds beyond these is left off."""
     kind = "PNP" if m.get("type") == "pnp" else "NPN"
     keys = {"is": "Is", "bf": "Bf", "br": "Br", "rb": "Rb", "cje": "Cje", "cjc": "Cjc", "nf": "Nf", "nr": "Nr"}
-    return f".model {transistor_name(name)} {kind}(" + " ".join(f"{spice}={float(m[k]):.6g}" for k, spice in keys.items() if k in m) + ")"
+    # Mje=0 and Mjc=0 hold the junction capacitances fixed, as the browser does. In a circuit with
+    # thousands of times gain, letting them vary with voltage is enough to move the frequency curve.
+    return (f".model {transistor_name(name)} {kind}(" + " ".join(f"{spice}={float(m[k]):.6g}" for k, spice in keys.items() if k in m)
+            + " Mje=0 Mjc=0)")
 
 
 def diode_name(model):
@@ -253,8 +260,10 @@ def for_browser(doc):
             m = library["transistor"][str(p["model"])]
             q["model"] = {"name": str(p["model"]), **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
         parts[pid] = q
+    transistors = {name: {"name": name, **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
+                   for name, m in library["transistor"].items()}
     return {"title": doc.get("title", ""), "about": doc.get("about", ""), "output": doc["output"], "parts": parts,
-            "diodes": {name: {"name": name, **m} for name, m in diodes.items()}}
+            "diodes": {name: {"name": name, **m} for name, m in diodes.items()}, "transistors": transistors}
 
 
 if __name__ == "__main__":

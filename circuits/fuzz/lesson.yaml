@@ -1,0 +1,276 @@
+# Lesson 5. Steps are shown at both depths unless they say `depth: engineer`.
+# `engineer:` sections and `predict:` questions only appear at the Engineer depth.
+# Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
+
+id: fuzz
+number: 5
+title: A two-transistor fuzz
+summary: Two boosts in a row, one resistor that ties them together, germanium versus silicon, and why fuzz cleans up with your guitar's volume knob.
+listen: dry
+input_volts: 0.3
+
+controls:
+  KIND:
+    label: Transistors
+    choices:
+      - [Germanium, { Q1.model: germanium-npn, Q2.model: germanium-npn }]
+      - [Silicon, { Q1.model: silicon-npn, Q2.model: silicon-npn }]
+  FUZZ: { min: 0, max: 1, show: knob, low: "0", high: "10" }
+  GVOL: { label: Guitar volume, min: 0, max: 1, show: knob, low: "0", high: "10" }
+  VOL: { min: 0, max: 1, show: knob, low: "0", high: "10" }
+  R3: { min: 1k, max: 22k, log: true, show: ohms, low: Second collector higher, high: Second collector lower }
+  R2: { min: 100, max: 4.7k, log: true, show: ohms, low: Quieter, high: Louder }
+
+curve: { min: -20, max: 70 }
+
+steps:
+  - id: two
+    nav: Two boosts
+    title: Two boosts in a row
+    parts: [Q1, Q2]
+    set: { FUZZ: 1, GVOL: 1 }
+    compare: { labels: [Through the fuzz, Your guitar straight in], bypass: true }
+    lead: >
+      The clean boost in lesson 3 turned your guitar up about twenty times. Put two boosts in a row and their
+      gains multiply. A guitar signal can't survive that: it hits the battery's limits on every note, and
+      what comes out is squashed almost flat, close to a square wave. That's fuzz.
+    now: >
+      Together, the two transistors boost a quiet note about {ratio(1000, "c2")|times}. Your strings push up to
+      about {IN * input_volts|volts}, so nearly every note is flattened.
+    try: Switch between the two. Listen to how the fuzz holds each note at the same level until it suddenly dies away.
+    after:
+      - title: Why fuzz sustains
+        text: >
+          Once a signal is boosted far past the limits, it doesn't matter much how hard you picked: everything
+          comes out the same size. As a note fades, it stays loud until it's too quiet to clip at all, and then
+          drops away quickly.
+    engineer:
+      - title: Gains multiply, decibels add
+        text: >
+          The first transistor has nothing in its emitter, so it boosts as hard as it can. The second has the
+          fuzz knob's track in its emitter. Multiply the two gains to get the total, or add them in decibels:
+          here, {gain(1000, "c1")|db} and {gain(1000, "c2") - gain(1000, "c1")|db} make {gain(1000, "c2")|db}.
+
+  - id: feedback
+    nav: Feedback
+    title: One resistor ties them together
+    parts: [R4]
+    set: { FUZZ: 1 }
+    lead: >
+      The 100k resistor runs from the second transistor's emitter back to the first transistor's base. It's
+      the only thing that sets where either transistor rests. There's no bias divider like the clean boost had.
+    now: At rest, the first collector sits at {dc("c1")|volts} and the second at {dc("c2")|volts}, out of 9 V.
+    after:
+      - title: A circuit that steadies itself
+        text: >
+          If the second transistor starts drawing more current, its emitter rises, more current flows back
+          through the 100k into the first transistor, and the first transistor pulls the second one back down.
+          Any drift corrects itself. That's <b>feedback</b> again, this time holding the resting point still.
+    engineer:
+      - title: Following the loop
+        text: >
+          The second emitter sits at the first transistor's turn-on voltage plus the drop across the 100k from the
+          first base current: {dc("b1")|volts} plus {dc("e2") - dc("b1")|volts} here. That sets the current
+          through the 1k fuzz track, and nearly all of that current flows through the 470 and 8.2k collector
+          resistors above the second transistor.
+    predict:
+      ask: >
+        The second emitter rests at {dc("e2")|volts}, across the {FUZZ.track|ohms} fuzz track. That current also
+        flows through the {R2 + R3|ohms} of collector resistors from the {BAT|volts} battery. Where does the second
+        collector rest?
+      answer: BAT - (R2 + R3) * dc("e2") / FUZZ.track
+      unit: volts
+      check: dc("c2")
+      agree: 0.05
+      explain: >
+        The rule gives {answer|volts}, and the simulation says {check|volts}. The small difference is the
+        second transistor's base current, which reaches the emitter without going through the collector.
+
+  - id: fuzzknob
+    nav: Fuzz knob
+    title: What the fuzz knob really does
+    parts: [FUZZ, C2]
+    controls: [FUZZ]
+    set: { FUZZ: 0.5 }
+    compare: { labels: [Your setting, Fuzz on 10], settings: { FUZZ: 1 } }
+    lead: >
+      The fuzz knob doesn't add distortion directly. It decides how hard the second transistor boosts, by
+      choosing how much of a 1k resistor a big capacitor shorts out for audio.
+    now: >
+      The second transistor boosts {ratio(1000, "c2") / ratio(1000, "c1")|times} on its own, and the two together
+      {ratio(1000, "c2")|times}.
+    try: Turn it down to 0 and back up while the riff plays. Notice the fuzz never fully goes away.
+    after:
+      - title: A capacitor around a resistor
+        text: >
+          Steady current has to go through the whole 1k track, so the resting point never moves. Audio can take
+          the shortcut through the capacitor. The further you turn the knob up, the more of the track the shortcut
+          skips, and the less resistance the second emitter sees, so its gain goes up.
+    engineer:
+      - title: The clean boost rule again
+        text: >
+          With the fuzz on 0, the second stage is just a clean boost: gain is about the collector resistance
+          divided by the emitter resistance. On 10, the emitter is shorted to ground for audio, and only the
+          transistor's own small emitter resistance holds the gain back.
+    predict:
+      set: { FUZZ: 0 }
+      ask: >
+        With the fuzz on 0, the second transistor has the whole {FUZZ.track|ohms} track in its emitter and
+        {R2 + R3|ohms} in its collector. Using the rule from the clean boost lesson, what's its gain?
+      answer: (R2 + R3) / FUZZ.track
+      unit: times
+      check: ratio(1000, "c2") / ratio(1000, "c1")
+      agree: 0.15
+      explain: >
+        The rule gives {answer|times}, and the simulation says {check|times}. The transistor's own emitter
+        resistance adds a little to the 1k and pulls the gain down slightly.
+
+  - id: output
+    nav: Output
+    depth: engineer
+    title: Why it isn't louder
+    parts: [R2, R3, C3]
+    set: { FUZZ: 1 }
+    lead: >
+      With all that gain, you might expect a fuzz to be deafening. It isn't, because the output is taken from
+      between the two collector resistors, not from the collector itself.
+    now: >
+      The second collector swings by {ratio(1000, "c2")|times} the input, but the output only gets
+      {ratio(1000, "x") / ratio(1000, "c2")|pct} of that.
+    engineer:
+      - title: A divider on the collector
+        text: >
+          The battery is steady, so for audio it might as well be ground. The collector current flows through
+          R3 and then R2 to the battery, so the voltage between them swings by the current times R2 alone. Swapping
+          the two resistors' values is a classic way to make this fuzz louder.
+    predict:
+      ask: >
+        The output is taken from between R2 ({R2|ohms}, on the battery side) and R3 ({R3|ohms}, on the collector
+        side). What fraction of the collector's swing reaches the output?
+      answer: R2 / (R2 + R3)
+      unit: pct
+      check: ratio(1000, "x") / ratio(1000, "c2")
+      agree: 0.05
+      explain: >
+        {answer|pct} by the divider rule, and {check|pct} in the simulation. When a formula and a simulation agree
+        this closely, you've found the right way to look at the circuit.
+
+  - id: germanium
+    nav: Germanium
+    title: Germanium or silicon
+    parts: [Q1, Q2]
+    controls: [KIND]
+    set: { Q1.model: germanium-npn, Q2.model: germanium-npn }
+    compare: { labels: [Your setting, Silicon], settings: { Q1.model: silicon-npn, Q2.model: silicon-npn } }
+    lead: >
+      Fuzz players argue about germanium versus silicon more than almost anything. The difference starts with
+      how much voltage each needs before it turns on: about 0.2 V for germanium, about 0.6 V for silicon.
+    now: >
+      With these transistors, the first collector rests at {dc("c1")|volts} and the second at {dc("c2")|volts},
+      and the two together boost a quiet note {ratio(1000, "c2")|times}.
+    try: Switch between them on the lead riff. Then use the buttons to make the drawing match what you hear.
+    after:
+      - title: Same resistors, different resting points
+        text: >
+          These resistor values suit germanium. Drop in silicon and the bigger turn-on voltage pushes more current
+          through everything, so the second collector sits much lower and has less room to swing down. Silicon
+          versions change resistor values to make up for it. You can try that in the last step.
+      - title: More gain, more bite
+        text: >
+          Silicon transistors usually have more gain too, which makes the fuzz harsher and brighter.
+    engineer:
+      - title: A note on the originals
+        text: >
+          Most vintage fuzzes used germanium PNP transistors, with the battery connected the other way round
+          (positive ground). It's the same circuit with every voltage flipped. This lesson uses NPN transistors so
+          the voltages read the usual way. The germanium model here also leaves out leakage current, the main
+          reason real germanium transistors vary so much from one to the next.
+
+  - id: cleanup
+    nav: Clean up
+    title: Cleaning up with your guitar's volume
+    parts: [GVOL, C1]
+    controls: [GVOL]
+    set: { Q1.model: germanium-npn, Q2.model: germanium-npn, GVOL: 0.8 }
+    compare: { labels: [Your setting, Guitar on 10], settings: { GVOL: 1 } }
+    lead: >
+      Roll back your guitar's volume knob, and a fuzz like this doesn't just get quieter. It cleans up into a
+      bright crunch. That only works because the fuzz's input pulls hard on your guitar.
+    now: >
+      With the guitar on {GVOL|knob}, {ratio(1000, "b1")|pct} of the strings' voltage reaches the first transistor.
+      On 10 it's {compared(1000, "b1")|pct}.
+    try: Start on 10, then roll the guitar volume down to 7 or 8 while the riff plays.
+    after:
+      - title: A fuzz is a heavy load
+        text: >
+          This fuzz's input looks like only a few thousand ohms, far less than an amp's million. On 10, the pickup
+          connects straight to it. Turn the knob down, and the top part of its track, tens of thousands of ohms, sits
+          in between. Only a small slice gets through: not enough to clip much.
+      - title: Why it gets brighter
+        text: >
+          On 10, the fuzz's low input also drags down the pickup's treble. Turn down, and the knob's resistance
+          shields the pickup from it, so the treble comes back.
+    engineer:
+      - title: A divider again
+        text: >
+          The guitar's volume knob and the fuzz's input form a divider, just like the volume knob and the amp in
+          lesson 1. The difference is the bottom of the divider: a million ohms there, a few thousand here. This is
+          why some players put a fuzz first in their chain, and it's the subject of the impedance and buffers lesson.
+
+  - id: design
+    nav: Design
+    title: Make it yours
+    free: true
+    controls: [KIND, FUZZ, GVOL, R3, R2, VOL]
+    compare: { labels: [Your fuzz, Stock], stock: true }
+    lead: >
+      Every value here is a real part. Keep an eye on where the second collector rests: around half the battery
+      gives the fullest sound, and close to either end makes the fuzz sputter and gate.
+    now: >
+      First collector: {dc("c1")|volts}. Second collector: {dc("c2")|volts}. Gain: {ratio(1000, "c2")|times}.
+    try: Switch to silicon, then lower R3 until the second collector sits near 4.5 V. That's how silicon builds are biased.
+
+drawing:
+  size: [900, 360]
+  boxes:
+    - [20, 66, 296, 300, Guitar]
+    - [836, 70, 896, 230, Amp]
+  wires:
+    - [40, 170, 40, 110, 60, 110]
+    - [120, 110, 130, 110]
+    - [180, 110, 250, 110, 250, 130]
+    - [250, 250, 250, 262]
+    - [290, 220, 350, 220]
+    - [400, 220, 460, 220]
+    - [380, 20, 640, 20]
+    - [510, 170, 590, 170]
+    - [640, 230, 640, 250]
+    - [640, 240, 600, 240, 600, 300]
+    - [450, 300, 430, 300, 430, 220]
+    - [640, 80, 690, 80]
+    - [740, 80, 780, 80, 780, 110]
+    - [780, 230, 780, 245]
+    - [820, 80, 866, 80, 866, 110]
+  dots: [[210, 110], [430, 220], [540, 170], [640, 80], [640, 240], [320, 220]]
+  grounds: [[40, 230], [210, 180], [250, 262], [320, 290], [380, 80], [510, 270], [640, 330], [680, 330], [780, 245], [866, 190]]
+  text: [[390, 14, "+9 V", start]]
+  parts:
+    IN: { from: [40, 170], to: [40, 230], short: Strings, label: [26, 0, start] }
+    PUL: { from: [60, 110], to: [120, 110], short: Coil }
+    PUR: { from: [130, 110], to: [180, 110], short: Wire }
+    PUC: { from: [210, 110], to: [210, 180], label: [-16, 0, end] }
+    GVOL: { from: [250, 250], to: [250, 130], short: Volume, wiper: { side: right, reach: 290, then: [[290, 220]] }, label: [-16, 34, end] }
+    CABLE: { from: [320, 220], to: [320, 290], label: [14, 30, start] }
+    BAT: { from: [380, 20], to: [380, 80], short: Battery, label: [-26, 0, end] }
+    C1: { from: [350, 220], to: [400, 220], short: C1 }
+    Q1: { at: [490, 220], short: Q1, label: [44, 30, start] }
+    R1: { from: [540, 20], to: [540, 170], short: R1 }
+    Q2: { at: [620, 180], short: Q2, label: [28, -36, start] }
+    R3: { from: [640, 130], to: [640, 80], short: R3 }
+    R2: { from: [640, 80], to: [640, 20], short: R2, label: [-16, 0, end] }
+    FUZZ: { from: [640, 330], to: [640, 250], short: Fuzz, wiper: { side: right, reach: 680, then: [[680, 280]] }, label: [-18, -12, end] }
+    C2: { from: [680, 280], to: [680, 330], label: [14, 0, start] }
+    R4: { from: [600, 300], to: [450, 300], short: R4, label: [0, 28, middle] }
+    C3: { from: [690, 80], to: [740, 80], short: C3 }
+    VOL: { from: [780, 230], to: [780, 110], short: Volume, wiper: { side: right, reach: 820, then: [[820, 80]] }, label: [-18, 0, end] }
+    AMP: { from: [866, 110], to: [866, 190], label: [12, 0, start] }
