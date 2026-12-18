@@ -18,10 +18,11 @@ from tests.test_site import browser, site  # noqa: F401  (fixtures)
 
 BENCHES = repair.names()
 FAULTS = [(name, i) for name in BENCHES for i in range(len(repair.load(name)[0]["faults"]))]
-MEASURE = ("const C=require('./site/circuit.js'),F=require('./site/faults.js');let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{"
+MEASURE = ("const C=require('./site/circuit.js'),F=require('./site/faults.js'),M=require('./site/meter.js');let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{"
            "const j=JSON.parse(t),one=(doc)=>{const op=C.operating(doc,{}),v=(n)=>n==='gnd'?0:op[n],"
-           "g=(n)=>n==='gnd'?0:C.response(doc,{},[1000],n)[0];return{volts:Object.fromEntries(j.points.map(([k,n])=>[k,v(n)])),"
-           "signal:Object.fromEntries(j.points.map(([k,n])=>[k,g(n)])),out:C.response(doc,{},[1000])[0]}};"
+           "g=(n)=>n==='gnd'?0:C.response(doc,{},[1000],n)[0],m=([mode,a,b])=>{const x=M[mode](doc,{},a,b);return x===Infinity?'OL':x};"
+           "return{volts:Object.fromEntries(j.points.map(([k,n])=>[k,v(n)])),"
+           "signal:Object.fromEntries(j.points.map(([k,n])=>[k,g(n)])),meter:j.meter.map(m),out:C.response(doc,{},[1000])[0]}};"
            "process.stdout.write(JSON.stringify({good:one(j.doc),bad:one({...j.doc,parts:F.apply(j.doc.parts,j.fault)})}))})")
 
 
@@ -34,10 +35,26 @@ def pins(doc):
     return out
 
 
-def measure(name, fault):
+def checks(doc):
+    """What a tech would check with the power off: across every two-legged part (and a knob's track)
+    with the resistance setting, and each way across it with the diode setting."""
+    out = []
+    for pid, p in doc["parts"].items():
+        if isinstance(p["pins"], list) and p["kind"] not in ("battery", "source", "input") and p["pins"][0] != p["pins"][-1]:
+            a, b = p["pins"][0], p["pins"][-1]
+            out += [["ohms", a, b], ["diode", a, b], ["diode", b, a]]
+    return out
+
+
+def measure(name, fault, meter=()):
+    """Readings with and without the fault: volts and signal at every pin, the power-off checks,
+    and any meter readings asked for as [mode, pin, pin]."""
     doc = circuit.for_browser(circuit.load(name))
-    points = list(pins(doc).items())
-    data = {"doc": doc, "fault": {k: v for k, v in fault.items() if k in ("part", "fault", "value")}, "points": points}
+    where = pins(doc)
+    points = list(where.items())
+    asked = [[mode, where[a], where[b]] for mode, a, b in meter]
+    data = {"doc": doc, "fault": {k: v for k, v in fault.items() if k in ("part", "fault", "value")}, "points": points,
+            "meter": asked + checks(doc)}
     if "value" in fault:
         data["fault"]["value"] = float(circuit.number(fault["value"]))
     done = subprocess.run(["node", "-e", MEASURE], input=json.dumps(data), text=True, capture_output=True, check=True, cwd=ROOT)
@@ -52,13 +69,25 @@ def test_every_fault_can_be_found_by_measuring(name, i):
     assert all(v == v and abs(v) < 1e3 for v in bad["volts"].values()), "the solver can't run this fault"
     moved = max(abs(bad["volts"][k] - good["volts"][k]) for k in good["volts"])
     lost = max(abs(bad["signal"][k] - good["signal"][k]) / max(good["signal"][k], 1e-3) for k in good["signal"])
-    assert moved > 0.2 or lost > 0.5, "nothing a meter or a listener could notice changes"
+    def differs(x, y):
+        if "OL" in (x, y):
+            return x != y
+        return abs(x - y) > 0.1 if max(x, y) < 3 else max(x, y) / max(min(x, y), 1e-9) > 1.3
+    metered = any(differs(x, y) for x, y in zip(good["meter"], bad["meter"]))
+    assert moved > 0.2 or lost > 0.5 or metered, "nothing a meter or a listener could notice changes"
 
 
 @pytest.mark.parametrize("name,i", FAULTS)
 def test_what_each_fault_says_it_reads_is_what_it_reads(name, i):
     f = repair.load(name)[0]["faults"][i]
-    bad = measure(name, f)["bad"]
+    asked = [[mode, *m[mode]] for m in f.get("meter") or [] for mode in ("ohms", "diode", "continuity") if mode in m]
+    bad = measure(name, f, asked)["bad"]
+    for m, got in zip(f.get("meter") or [], bad["meter"]):
+        want = m["reads"]
+        if want == "OL":
+            assert got == "OL", m
+        else:
+            assert got == pytest.approx(float(circuit.number(want)), rel=0.02, abs=0.005), m
     for ref, volts in (f.get("shows") or {}).items():
         assert bad["volts"][ref] == pytest.approx(volts, abs=0.05), ref
     for ref, times in (f.get("signal") or {}).items():
@@ -69,7 +98,7 @@ def test_what_each_fault_says_it_reads_is_what_it_reads(name, i):
 def test_every_fault_says_what_it_reads(name):
     """Each fault's explanation leans on readings, so each must state some for the test above."""
     for f in repair.load(name)[0]["faults"]:
-        assert f.get("shows") or f.get("signal"), f["part"]
+        assert f.get("shows") or f.get("signal") or f.get("meter"), f["part"]
 
 
 def broken(change):
@@ -89,6 +118,7 @@ def test_a_broken_bench_is_refused():
     assert "says what value is there instead" in broken(lambda b: b["faults"][2].pop("value"))
     assert "no such pin" in broken(lambda b: b["faults"][1]["shows"].update({"Q1.gate": 1}))
     assert "needs a pin" in broken(lambda b: b["reference"].append({"pin": "Q9.base", "name": "x"}))
+    assert "needs ohms, diode or continuity" in broken(lambda b: b["faults"][1].update(meter=[{"ohms": ["R1.0"], "reads": 1}]))
 
 
 # ---------- in a browser ----------

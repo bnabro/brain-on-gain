@@ -1,0 +1,96 @@
+# "Your multimeter": meter practice on the clean boost. Each task asks for one measurement; it's
+# done when the meter is on that setting with its leads on those points (either way round, except
+# for the diode test). `reads:` is what the meter shows there, held to the simulator by
+# tests/test_practice.py, so what the explanation says is what the learner sees.
+title: Your multimeter
+summary: >
+  Measure a working clean boost with every setting on the meter: volts with the power on,
+  resistance, diode test and continuity with it off, and why in-circuit readings aren't always
+  what's printed on the part.
+intro: >
+  A multimeter is the one tool every repair starts with. It has a few settings, and the most
+  important thing is knowing which one to use when: DC volts with the power on, and everything
+  else with the power off, because a battery in the circuit would wreck a resistance reading (and
+  on an amp, the meter too). Work through the tasks on this boost. They're done when your leads
+  are in the right place on the right setting.
+
+tasks:
+  - mode: volts
+    at: BAT.0
+    reads: 9
+    ask: >
+      Start with the power. Choose Meter, set it to DC volts, and touch the red lead to the
+      battery's + end. The black lead is already on ground.
+    explain: >
+      A fresh 9 V battery reads 9 volts, or a little over. Measuring the supply first is a habit
+      worth keeping: when it's low, every other reading in the pedal is off too.
+
+  - mode: volts
+    at: Q1.base
+    reads: 0.78
+    ask: Now the transistor. Measure its base.
+    explain: >
+      About 0.8 volts: R1 and R2 hold the base just high enough to switch the transistor partly on.
+      Silicon transistors need roughly 0.6 to 0.7 volts between base and emitter before they
+      conduct, which is why the base sits a little above the emitter.
+
+  - mode: volts
+    at: Q1.collector
+    reads: 5.34
+    ask: And its collector.
+    explain: >
+      Around 5.3 volts, a bit over half the supply. That leaves room for the signal to swing both
+      up and down without hitting 0 or 9 volts. A collector at 9 volts means no current is flowing;
+      one near the emitter means far too much. Those two readings find most transistor-stage faults.
+
+  - mode: ohms
+    across: [RE.0, RE.1]
+    reads: 390
+    ask: >
+      Now turn the power off: set the meter to Resistance. Measure RE, the emitter resistor, with
+      one lead on each end.
+    explain: >
+      390 Ω, exactly what's printed on it. Nothing else connects across RE that conducts at the
+      meter's small test voltage, so the meter reads the resistor alone.
+
+  - mode: ohms
+    across: [R2.0, R2.1]
+    reads: 42.8k
+    ask: R2 is marked 43 kΩ. Measure it in the circuit. What do you read?
+    explain: >
+      A little under 43 kΩ. In a circuit, the meter measures everything connected between its
+      leads, and here R1, RC and the transistor offer a second, weaker path alongside R2. In-circuit
+      readings come out at or below a part's value, never above it unless the part is faulty. When
+      a reading matters, compare it with a working one, or lift one leg of the part to measure it
+      alone.
+
+  - mode: diode
+    across: [Q1.base, Q1.emitter]
+    reads: 0.680
+    ask: >
+      Set the meter to Diode. A transistor is two junctions, and you can test them. Put the red
+      lead on Q1's base and the black on its emitter.
+    explain: >
+      About 0.68 volts: a healthy silicon junction, conducting the meter's small current in the
+      forward direction. A reading near 0 would mean the junction is shorted; OL in this direction
+      would mean it's open. Base to collector reads much the same.
+
+  - mode: diode
+    across: [Q1.emitter, Q1.base]
+    reads: OL
+    ask: Now swap the leads, so the red is on the emitter and the black on the base.
+    explain: >
+      OL: a junction conducts one way only, so backwards the meter can't push any current through.
+      One way a reading, the other way OL: that's what a good diode or junction looks like. Both
+      ways a reading means it's leaky or shorted; both ways OL means it's open.
+
+  - mode: continuity
+    across: [CIN.0, CIN.1]
+    reads: false
+    ask: >
+      Finally, Continuity, the setting that beeps when two points are joined. Check across the
+      input capacitor, CIN.
+    explain: >
+      No beep. A capacitor blocks DC, so a good one never beeps (a big one may chirp for a moment
+      as it charges). A steady beep across a capacitor means it has shorted. Continuity is also the
+      quickest way to check a solder joint or a wire: one lead on each end, and listen.

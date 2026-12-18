@@ -169,3 +169,8 @@ dialog h2{margin:0 0 6px}dialog h3{margin:18px 0 4px;font-size:17px}dialog p{mar
 .module .path{margin-top:18px}
 .stop.bench:not(.later) .num{background:#fff;color:#4a0912}.stop.bench .num{border-radius:4px}
 .stop.repair .num{border-radius:10px}
+/* the meter */
+.modes{margin:0 0 8px}.modes button{font-size:14px;padding:4px 10px}
+.display{font:700 40px/1.1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:#111;color:#c9f5c0;border-radius:8px;padding:12px 16px;margin:8px 0;text-align:right;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.leads{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0}.leads dt{font-weight:800}.leads dd{margin:0}
+.leads .red{color:#ff7a6e}.leads .black{color:#fff}

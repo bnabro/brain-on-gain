@@ -19,7 +19,7 @@ pre-rendered comparison page is still there at `/quick.html`.
 | `api/` | The API behind `/api`: one Lambda function (`handler.py`), the database's tables (`migrations/`) and the tool that applies them (`migrate.py`) |
 | `engine/` | Reads circuit files, runs ngspice, matches loudness |
 | `samples/` | Dry guitar recordings and their credits |
-| `site/` | The circuit solver (`circuit.js`) and sound handling (`sound.js`) shared by every page. The front page is `index.html`, with a live tone knob (`splash.js`, solving `circuits/tone-knob`). Lessons run on `learn.html` (`learn.js`, with formulas in `lessonkit.js`); the map is `course.html`. The guided builder, `overdrive.html`: what it says (`lesson.js`), how its settings map onto the circuit file (`pedal.js`), and the interface (`app.js`, sound in `worker.js`). `tone.html` opens up the tone knob. The circuit editor is `editor.html` (`editor.js`, sound in `editor-worker.js`). Shared by lessons and the editor: drawing a schematic (`draw.js`), what a drawing connects (`schematic.js`), and the parts catalog and parts lists (`parts.js`). `quick.html` is the original page |
+| `site/` | The circuit solver (`circuit.js`), the multimeter (`meter.js`) and sound handling (`sound.js`) shared by every page. The front page is `index.html`, with a live tone knob (`splash.js`, solving `circuits/tone-knob`). Lessons run on `learn.html` (`learn.js`, with formulas in `lessonkit.js`); the map is `course.html`. The guided builder, `overdrive.html`: what it says (`lesson.js`), how its settings map onto the circuit file (`pedal.js`), and the interface (`app.js`, sound in `worker.js`). `tone.html` opens up the tone knob. The circuit editor is `editor.html` (`editor.js`, sound in `editor-worker.js`). Shared by lessons and the editor: drawing a schematic (`draw.js`), what a drawing connects (`schematic.js`), and the parts catalog and parts lists (`parts.js`). `quick.html` is the original page |
 | `tests/` | The quality gate, and the reference sound it compares against |
 | `infra/` | Terraform: private S3 bucket, CloudFront, GitHub deploy role |
 | `dist/` | The finished site. Generated, never committed |
@@ -47,6 +47,20 @@ gives the parts list as a table and a CSV file.
 The probe is a multimeter with its black lead on ground: touch any wire, pin or label to read the
 DC voltage there (a test holds it to ngspice's operating point), how much bigger the guitar's
 signal is there, and listen at that point the way a tech signal-traces an amp.
+
+### The meter
+
+`site/meter.js` is a multimeter for any circuit the solver can run, with no page of its own, so
+anything built on the solver can use it. DC volts is measured with the power on and the black lead
+on ground. Resistance, continuity and the diode test are measured with the power off (batteries,
+references and the guitar out, op amps unpowered), the way a real meter does in circuit: it pushes
+a small current, so parts in parallel change the reading and silicon junctions mostly don't.
+`tests/test_meter.py` holds its readings to ngspice, measuring the same powered-off circuit built
+independently in Python.
+
+"Your multimeter" (`editor.html?practice=<name>`, tasks in `circuits/<name>/meter.yaml`) is meter
+practice: each task is one measurement, done when the leads are on the right points on the right
+setting, and `tests/test_practice.py` holds what each task says it reads to the meter.
 
 ### The repair bench
 

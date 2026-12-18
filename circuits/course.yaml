@@ -1,6 +1,6 @@
 # The course, in modules. Each module is a list of stops: `lesson:` names a folder in circuits/
-# with a lesson.yaml, `repair:` one with a repair.yaml (a repair bench in the editor), `href:`
-# links anything else. Stops with none of these are planned, and show as "coming soon".
+# with a lesson.yaml, `repair:` one with a repair.yaml (a repair bench in the editor), `practice:`
+# one with a meter.yaml (meter practice in the editor), `href:` links anything else. Stops with none of these are planned, and show as "coming soon".
 # Lessons are numbered within their module, in this order; a lesson.yaml's `number:` must match.
 #
 # Circuit lessons teach what each part does, at two depths: Player (plain words) and Engineer
@@ -46,10 +46,7 @@ modules:
       instead of guessing, and fix it for good. Everything here runs on 9 volts, so it's safe to
       learn on.
     lessons:
-      - title: Your multimeter
-        summary: >
-          Volts, resistance and continuity: what each setting measures, where the leads go, and
-          what a reading is telling you.
+      - practice: clean-boost
         kind: bench
       - repair: clean-boost
         kind: repair
