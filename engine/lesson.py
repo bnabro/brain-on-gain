@@ -40,6 +40,10 @@ def check(lesson, doc):
             raise CircuitError(f"control {pid}: no such part")
         if number(c["min"]) >= number(c["max"]):
             raise CircuitError(f"control {pid}: min must be below max")
+    for at, tone in [("lesson", lesson.get("tone"))] + [(s["id"], s.get("tone")) for s in lesson["steps"]]:
+        for f in ([] if tone is None else tone if isinstance(tone, list) else [tone]):
+            if not isinstance(f, int) or f <= 0 or 48000 % f:
+                raise CircuitError(f"{at}: a tone must be a whole number of Hz that divides 48000 evenly, not {f}")
     ids = [s["id"] for s in lesson["steps"]]
     if len(ids) != len(set(ids)):
         raise CircuitError("two steps share an id")

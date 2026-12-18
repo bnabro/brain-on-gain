@@ -9,7 +9,7 @@ process.stdin.on("data", (d) => (text += d)).on("end", () => {
     settings = { ...settings, ...(step.set || {}) };
     const c = step.compare || {};
     const compare = c.stock ? {} : c.settings ? { ...settings, ...c.settings } : null;
-    const extra = { input_volts: lesson.input_volts };
+    const extra = { input_volts: lesson.input_volts, tone: step.tone ?? lesson.tone };
     const e = K.env(doc, settings, compare, extra), r = { id: step.id, text: {} };
     try {
       for (const key of ["lead", "now", "try"]) if (step[key]) r.text[key] = K.fill(step[key], e);

@@ -30,7 +30,10 @@ function compareSettings() {
   return c.stock ? { ...stock } : { ...values, ...c.settings };
 }
 const hasOther = () => !!current().compare;
-const extra = () => ({ input_volts: lesson.input_volts });
+const tones = () => { const t = current()?.tone ?? lesson.tone; return t == null ? null : [].concat(t); }; // a steady tone in, in Hz
+const toneRiff = () => (tones() ? "tone:" + tones().join(",") : null);
+const riffs = () => (tones() ? { [toneRiff()]: tones().length > 1 ? "The two notes" : "Pure tone", ...RIFFS } : RIFFS);
+const extra = () => ({ input_volts: lesson.input_volts, tone: tones() });
 const env = () => K.env(doc, values, compareSettings(), extra());
 
 // ---------- sound ----------
@@ -40,6 +43,13 @@ const worker = new Worker("learn-worker.js");
 worker.onerror = () => say("The sound engine couldn't start. Reload the page to try again.");
 function say(t) { $("msg").textContent = t; }
 async function loadRiff(r) {
+  if (r.startsWith("tone:")) { // a steady tone, two seconds of it, a whole number of cycles so it loops cleanly
+    const f = r.slice(5).split(",").map(Number), x = new Float32Array(2 * S.RATE);
+    for (let i = 0; i < x.length; i++) x[i] = lesson.input_volts * f.reduce((s, h) => s + Math.sin((2 * Math.PI * h * i) / S.RATE), 0);
+    const fade = S.RATE / 100; // ease in, so the first play doesn't click
+    for (let i = 0; i < fade; i++) x[i] *= i / fade;
+    return worker.postMessage({ riff: r, samples: x });
+  }
   const file = lesson.listen === "distorted" ? `audio/${r}_clip.wav` : `audio/${r}.wav`;
   const f = await fetch(file);
   if (!f.ok) throw Error(f.status);
@@ -210,7 +220,41 @@ function drawCircuit() {
   }
   $("circuit").innerHTML = s;
 }
+function drawSpectrum() { // the wave a steady tone comes out as, and its harmonics
+  const vol = lesson.input_volts ?? 1, t = tones(), mine = K.spectrum(doc, values, t, vol), other = compareSettings();
+  const theirs = other ? K.spectrum(doc, other, t, vol) : null;
+  let s = "";
+  // the wave: two cycles of the lowest pitch present
+  const wx0 = 10, wx1 = 210, wy0 = 18, wy1 = 194, mid = (wy0 + wy1) / 2;
+  const big = Math.max(...[mine, theirs].filter(Boolean).flatMap((r) => r.wave.map((v) => Math.abs(v - r.mean)))) || 1;
+  const wave = (r) => "M" + r.wave.map((v, i) => `${(wx0 + ((wx1 - wx0) * i) / (r.wave.length - 1)).toFixed(1)} ${(mid - ((v - r.mean) / big) * (mid - wy0)).toFixed(1)}`).join("L");
+  s += ln(`M${wx0} ${mid}H${wx1}`, "#ffffff22", 1) + tx((wx0 + wx1) / 2, 222, "The wave, 2 cycles", SOFT, "middle", 12);
+  s += tx(wx0, wy0 - 4, `±${F.volts(big)}`, SOFT, "start", 11);
+  if (theirs) s += ln(wave(theirs), OLD, 2);
+  s += ln(wave(mine), Y, 3);
+  // the spectrum: every multiple of the base pitch, in dB below the loudest
+  const x0 = 270, x1 = 592, y0 = 12, y1 = 194, lo = -60;
+  const n = Math.min(16, Math.round((10 * Math.max(...t)) / mine.base)), w = (x1 - x0) / n;
+  const top = Math.max(...mine.amps.slice(1, n + 1)), Yd = (a, t = top) => y0 + ((y1 - y0) * Math.min(-lo, Math.max(0, -20 * Math.log10(a / t)))) / -lo;
+  const theirTop = theirs ? Math.max(...theirs.amps.slice(1, n + 1)) : 1; // each setting against its own loudest, so their shapes compare
+  const notes = t.map((f) => f / mine.base), labelled = (k) => notes.includes(k) || n <= 10 || (k % 4 === 0 && notes.every((m) => Math.abs(m - k) > 1));
+  for (let d = 0; d >= lo; d -= 20) s += ln(`M${x0} ${Yd(top * Math.pow(10, d / 20))}H${x1}`, "#ffffff22", 1) + tx(x0 - 6, Yd(top * Math.pow(10, d / 20)) + 4, d ? d : "0 dB", SOFT, "end", 12);
+  for (let k = 1; k <= n; k++) {
+    const cx = x0 + w * (k - 0.5), f = k * mine.base;
+    if (theirs) { const a = theirs.amps[k]; if (a > theirTop * 1e-3) s += `<rect x="${(cx + w * 0.1).toFixed(1)}" y="${Yd(a, theirTop).toFixed(1)}" width="${(w * 0.3).toFixed(1)}" height="${(y1 - Yd(a, theirTop)).toFixed(1)}" fill="${OLD}"/>`; }
+    const a = mine.amps[k];
+    if (a > top * 1e-3) s += `<rect x="${(cx - w * 0.3).toFixed(1)}" y="${Yd(a).toFixed(1)}" width="${(w * 0.4).toFixed(1)}" height="${(y1 - Yd(a)).toFixed(1)}" fill="${Y}"/>`;
+    const low = k > 1 && labelled(k - 1) && n > 10 && notes.includes(k); // drop a label below its neighbour's when they'd touch
+    if (labelled(k)) s += tx(cx, y1 + (low ? 28 : 17), f >= 1000 ? +(f / 1000).toFixed(1) + "k" : f, t.includes(f) ? L : SOFT, "middle", 11);
+    if (t.includes(f)) s += `<circle cx="${cx.toFixed(1)}" cy="${y1 + 5}" r="2.5" fill="${L}"/>`;
+  }
+  s += tx((x0 + x1) / 2, 222, "Harmonics, Hz", SOFT, "middle", 12);
+  $("curve").innerHTML = s;
+  const [a, b] = current().compare?.labels || ["This setting", ""];
+  $("curvecap").innerHTML = `A steady ${t.map((f) => f + " Hz").join(" and ")} going in. Left, the wave that comes out; right, how strong each pitch in it is, in dB below its own loudest. White labels and dots mark the notes going in. <span style="color:${Y}">■</span> ${a}` + (theirs ? ` &nbsp;<span style="color:${OLD}">■</span> ${b}` : "");
+}
 function drawCurve() {
+  if (tones()) return drawSpectrum();
   const W = 600, H = 230, x0 = 44, x1 = W - 10, y0 = 12, y1 = H - 30, lo = lesson.curve?.min ?? -30, hi = lesson.curve?.max ?? 10;
   const X = (f) => x0 + (x1 - x0) * Math.log(f / FREQS[0]) / Math.log(FREQS[FREQS.length - 1] / FREQS[0]);
   const Yv = (d) => y0 + (y1 - y0) * (hi - Math.max(lo, Math.min(hi, d))) / (hi - lo);
@@ -281,11 +325,18 @@ function drawSteps() {
 }
 function drawPlayer() {
   $("play").textContent = on ? "Stop" : "Play";
-  $("riffs").innerHTML = Object.entries(RIFFS).map(([k, n]) => `<button id="riff-${k}" data-riff="${k}" aria-pressed="${k === riff}">${n}</button>`).join("");
+  $("riffs").innerHTML = Object.entries(riffs()).map(([k, n]) => `<button id="riff-${k}" data-riff="${k}" aria-pressed="${k === riff}">${n}</button>`).join("");
   const labels = current().compare?.labels;
   $("ab").hidden = $("realwrap").hidden = !hasOther();
   if (labels) $("ab").innerHTML = ["with", "without"].map((k, i) => `<button id="ab-${k}" data-side="${k}" aria-pressed="${side === k}">${labels[i]}</button>`).join("");
   $("real").checked = real;
+}
+function setRiff(r) { // a different recording (or tone): drop what's playing and render the new one
+  if (r === riff) return;
+  riff = r;
+  if (ctx) for (const k in live) fade(live[k], ctx.currentTime);
+  live = {}; delete result.with; delete result.without;
+  if (on) say("Loading the riff…");
 }
 function about(pid) { const p = doc.parts[pid]; $("tip").innerHTML = `<b>${p.name}.</b> ${p.why}`; }
 function go(i) {
@@ -295,6 +346,7 @@ function go(i) {
   if (depth === "engineer" && s.predict?.set) Object.assign(values, s.predict.set); // show the circuit the question is about
   real = !!s.real;
   if (!hasOther()) side = "with";
+  if (riff.startsWith("tone:") && riff !== toneRiff()) setRiff(toneRiff() || "lead"); // this step's tone, or back to the riffs
   drawSteps(); drawPanel(); update();
   $("tip").textContent = "Every part here is real. Tap one to read what it does.";
 }
@@ -316,7 +368,7 @@ document.addEventListener("click", (e) => {
   else if (t.dataset.depth) setDepth(t.dataset.depth);
   else if (t.dataset.choice) { Object.assign(values, lesson.controls[t.dataset.choice].choices[+t.dataset.index][1]); drawPanel(); update(); }
   else if (t.id === "go-engineer") { setDepth("engineer"); $("panel").scrollIntoView({ behavior: "smooth" }); }
-  else if (t.dataset.riff) { riff = t.dataset.riff; for (const k in live) fade(live[k], ctx.currentTime); live = {}; delete result.with; delete result.without; if (on) say("Loading the riff…"); update(); }
+  else if (t.dataset.riff) { setRiff(t.dataset.riff); update(); }
   else if (t.dataset.side) { side = t.dataset.side; mix(); drawPlayer(); }
   else if (t.id === "next") { go(step + 1); scrollTo({ top: 0, behavior: "smooth" }); }
   else if (t.id === "back") go(step - 1);
@@ -362,6 +414,7 @@ fetch(`lessons/${encodeURIComponent(id)}.json`).then((r) => { if (!r.ok) throw E
   document.title = `${lesson.title} · Your Brain on Gain`;
   $("lessontitle").innerHTML = `Lesson ${lesson.number}: <b>${lesson.title}</b> · <a href="course.html">Course map</a>`;
   worker.postMessage({ doc });
+  if (lesson.tone != null) riff = "tone:" + [].concat(lesson.tone).join(","); // tone lessons start on the tone
   setDepth(depth);
 }).catch(() => { $("lessontitle").textContent = "That lesson couldn't load."; say("Check the link, or go back to the course map."); });
 }
