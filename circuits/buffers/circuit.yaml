@@ -1,0 +1,146 @@
+title: True bypass or buffered
+about: >
+  A single-coil pickup, a guitar cable, and then a choice: a plain wire to the next thing in the chain
+  (true bypass), or a one-transistor buffer. After that comes more cable and the next pedal's input.
+
+parts:
+  IN:
+    kind: input
+    pins: [emf, gnd]
+    name: Vibrating strings
+    why: The voltage the strings push around the pickup's coil.
+
+  PUL:
+    kind: inductor
+    value: 2.5
+    pins: [emf, coil]
+    name: Pickup coil
+    why: >
+      Thousands of turns of wire. Its opposition to current grows with pitch, so to anything after it,
+      the pickup looks like a source whose resistance rises in the treble.
+    group: pickup
+
+  PUR:
+    kind: resistor
+    value: 6k
+    pins: [coil, hot]
+    name: Pickup wire resistance
+    why: All that thin wire adds up to a few thousand ohms, even for the lowest notes.
+    group: pickup
+
+  PUC:
+    kind: capacitor
+    value: 100p
+    pins: [hot, gnd]
+    name: Pickup's own capacitance
+    why: The turns of wire sit so close together that they act like a tiny capacitor.
+    group: pickup
+
+  CABLE1:
+    kind: capacitor
+    value: 300p
+    pins: [hot, gnd]
+    name: Guitar cable
+    why: A 10-foot cable from the guitar to the first pedal, about 30 pF per foot.
+
+  RBY:
+    kind: resistor
+    value: 1
+    pins: [hot, far]
+    name: True-bypass switch
+    why: >
+      A footswitch contact, drawn as a resistor: 1 ohm when it's closed and a billion ohms when it's open.
+      Closed, the guitar connects straight through to whatever comes next.
+    group: switch
+
+  RSI:
+    kind: resistor
+    value: 1G
+    pins: [hot, bin]
+    name: Buffer input switch
+    why: The contact that connects the guitar to the buffer instead. Open (a billion ohms) in true bypass.
+    group: switch
+
+  CB:
+    kind: capacitor
+    value: 100n
+    pins: [bin, b]
+    name: Buffer input capacitor
+    why: Passes the guitar's signal but keeps the transistor's resting voltage out of the pickup.
+    group: buffer
+
+  BAT:
+    kind: battery
+    value: 9
+    pins: [vcc, gnd]
+    name: 9 V battery
+    why: A buffer needs power. That's the price of not needing true bypass.
+    group: buffer
+
+  R1:
+    kind: resistor
+    value: 1M
+    pins: [vcc, b]
+    name: Top bias resistor
+    why: With R2, parks the base halfway up the battery. Big values, so the guitar barely notices them.
+    group: buffer
+
+  R2:
+    kind: resistor
+    value: 1M
+    pins: [b, gnd]
+    name: Bottom bias resistor
+    why: The other half of the divider that sets the base voltage.
+    group: buffer
+
+  Q1:
+    kind: transistor
+    model: small-npn
+    pins: { collector: vcc, base: b, emitter: e }
+    name: Transistor
+    why: >
+      Wired as an emitter follower: the emitter follows the base, about 0.6 V below it. It doesn't add gain.
+      It adds current, so the guitar only has to drive the base.
+    group: buffer
+
+  RE:
+    kind: resistor
+    value: 10k
+    pins: [e, gnd]
+    name: Emitter resistor
+    why: Sets how much current flows through the transistor at rest.
+    group: buffer
+
+  CO:
+    kind: capacitor
+    value: 1u
+    pins: [e, bo]
+    name: Buffer output capacitor
+    why: Passes the signal on but blocks the emitter's resting voltage.
+    group: buffer
+
+  RSO:
+    kind: resistor
+    value: 1G
+    pins: [bo, far]
+    name: Buffer output switch
+    why: Connects the buffer's output to the rest of the chain. Open in true bypass.
+    group: switch
+
+  CABLE2:
+    kind: capacitor
+    value: 300p
+    pins: [far, gnd]
+    name: Cable after
+    why: Every patch cable, every true-bypass pedal's wiring, and the long run to the amp. It all adds up.
+
+  LOAD:
+    kind: resistor
+    value: 1M
+    pins: [far, gnd]
+    name: Next input
+    why: >
+      What the next thing in the chain looks like: about a million ohms for an amp, and as little as
+      10k for a vintage-style fuzz.
+
+output: far
