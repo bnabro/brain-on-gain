@@ -95,8 +95,9 @@ Numbers are never typed in. Anything in `{braces}` is worked out from the circui
       agree: 0.15                                  # the test fails if they differ by more
 
 The formulas can use part names and `sqrt`, `pi`, `par()` (resistors side by side), `share()`,
-`below()` and `above()` (a knob's track), plus measurements of the circuit: `gain(f)`, `ratio(f)`,
-`change(f)`, `swing()`, `peak()`, `peakgain()` and `corner()`. See `site/lessonkit.js`.
+`below()` and `above()` (a knob's track), plus measurements of the circuit: `gain(f)` and `ratio(f)`
+(optionally at a named point, like `ratio(1000, "c")`), `dc("c")` (a point's voltage at rest),
+`change(f)`, `swing()`, `peak()`, `peakgain()`, `corner()` and `bass()`. See `site/lessonkit.js`.
 
 Add it to `circuits/course.yaml` to put it on the map.
 
@@ -115,7 +116,7 @@ browser (`site/circuit.js`) and the ngspice netlist (`engine/circuit.py`).
 
 Parts can be resistors, capacitors, inductors (coils), pots (`pins: [end, wiper, end]`, a
 `position`, and `taper: audio` for volume-style tracks), batteries, fixed sources, one input,
-diodes and op amps (models in `circuits/models.yaml`).
+diodes, NPN and PNP transistors, and op amps (models in `circuits/models.yaml`).
 Op amps include their speed limit and the point where they run out of battery.
 The tests catch unconnected pins, unknown parts and missing explanations.
 

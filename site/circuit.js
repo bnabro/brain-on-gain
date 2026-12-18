@@ -1,6 +1,6 @@
 /* Solves any circuit described by a circuit.yaml file (sent here as JSON by build.py).
    Parts: resistors, capacitors, inductors (coils), knobs (pots), batteries, fixed sources, one input,
-   op amps and diodes.
+   op amps, diodes and transistors (NPN and PNP).
    Settings: a part's id sets its value, or a knob's position from 0 to 1. "<knob>.track" sets a knob's track.
 
    This is nodal analysis, the same method ngspice uses: one equation per point in the circuit,
@@ -35,8 +35,10 @@
   const slewLaw = (gm, imax) => (v, cur, slope, k) => { const t = Math.tanh((gm * v) / imax); cur[k] = imax * t - gm * v; slope[k] = -gm * t * t; };
 
   // Break every part into the simplest pieces: resistors, capacitors, voltage sources, linear
-  // controlled currents (G), and nonlinear currents (N): current law(v) flows from `from` to `to`,
-  // where v is the voltage between `p` and `m`.
+  // controlled currents (G), and nonlinear junctions (N). A junction's current law(v) depends on
+  // the voltage v between `p` and `m`, and each entry [from, to, scale] in `outs` carries
+  // scale × that current out of `from` and into `to`. A diode has one output; a transistor
+  // junction has two: a little to its base, the rest across to the other side.
   function pieces(doc, settings) {
     const v = (id) => (settings && id in settings ? settings[id] : doc.parts[id].kind === "pot" ? doc.parts[id].position : doc.parts[id].value);
     const R = [], C = [], L = [], V = [], G = [], N = [], rails = [];
@@ -44,7 +46,7 @@
     const diode = (id, anode, cathode, m) => {
       let j = anode;
       if (m.rs > 0) { j = id + ".junction"; R.push([anode, j, m.rs]); }
-      N.push({ p: j, m: cathode, from: j, to: cathode, law: diodeLaw(m), limit: diodeLimit(m), id });
+      N.push({ p: j, m: cathode, outs: [[j, cathode, 1]], law: diodeLaw(m), limit: diodeLimit(m), id });
       if (m.cjo > 0) C.push([j, cathode, m.cjo]);
     };
     for (const [id, p] of Object.entries(doc.parts)) {
@@ -59,11 +61,26 @@
         if (a !== b) R.push([a, b, Math.max(track * share, SMALLEST_OHMS)]); // a pot with its wiper tied to one end
         if (b !== c) R.push([b, c, Math.max(track * (1 - share), SMALLEST_OHMS)]); // is a single variable resistor
       } else if (p.kind === "diode") diode(id, a, b, p.model);
+      else if (p.kind === "transistor") { // Ebers-Moll, the same model engine/circuit.py writes for ngspice
+        const m = p.model, c = p.pins.collector, e = p.pins.emitter, j = { is: m.is, n: m.nf || 1 };
+        let base = p.pins.base;
+        if (m.rb > 0) { base = id + ".base"; R.push([p.pins.base, base, m.rb]); }
+        const law = diodeLaw(j), limit = diodeLimit(j), back = diodeLaw({ is: m.is, n: m.nr || 1 }), backLimit = diodeLimit({ is: m.is, n: m.nr || 1 });
+        if (m.type === "pnp") { // the same, with every current reversed
+          N.push({ p: e, m: base, outs: [[e, base, 1 / m.bf], [e, c, 1]], law, limit, id: id + " forward" });
+          N.push({ p: c, m: base, outs: [[c, base, 1 / m.br], [c, e, 1]], law: back, limit: backLimit, id: id + " reverse" });
+        } else {
+          N.push({ p: base, m: e, outs: [[base, e, 1 / m.bf], [c, e, 1]], law, limit, id: id + " forward" });
+          N.push({ p: base, m: c, outs: [[base, c, 1 / m.br], [e, c, 1]], law: back, limit: backLimit, id: id + " reverse" });
+        }
+        if (m.cje > 0) C.push([base, e, m.cje]);
+        if (m.cjc > 0) C.push([base, c, m.cjc]);
+      }
       else if (p.kind === "opamp") { // same model as engine/circuit.py writes for ngspice
         const m = p.model, pin = p.pins, x = id + ".x", hi = id + ".hi", lo = id + ".lo";
         R.push([pin.plus, pin.minus, m.rin]);
         G.push([GROUND, x, pin.plus, pin.minus, m.gm]); // input difference drives x...
-        N.push({ p: pin.plus, m: pin.minus, from: GROUND, to: x, law: slewLaw(m.gm, m.imax), limit: stepLimit, id }); // ...up to a speed limit
+        N.push({ p: pin.plus, m: pin.minus, outs: [[GROUND, x, 1]], law: slewLaw(m.gm, m.imax), limit: stepLimit, id }); // ...up to a speed limit
         R.push([x, GROUND, m.rp]);
         C.push([x, GROUND, m.cc]);
         V.push([pin.power, hi, m.headroom]); // x can't go above the supply minus the headroom...
@@ -75,7 +92,7 @@
         R.push([pin.out, GROUND, m.ro]);
       } else throw Error(`${id}: the browser can't solve a ${p.kind} yet`);
     }
-    const names = [...new Set([...R, ...C, ...L, ...V].flatMap((e) => [e[0], e[1]]).concat(G.flatMap((g) => g.slice(0, 4)), N.flatMap((n) => [n.p, n.m, n.from, n.to])))].filter((n) => n !== GROUND);
+    const names = [...new Set([...R, ...C, ...L, ...V].flatMap((e) => [e[0], e[1]]).concat(G.flatMap((g) => g.slice(0, 4)), N.flatMap((n) => [n.p, n.m, ...n.outs.flatMap((o) => [o[0], o[1]])])))].filter((n) => n !== GROUND);
     const at = Object.fromEntries(names.map((n, i) => [n, i]));
     // unknowns: a voltage at each point, then the current through each source and each coil
     return { R, C, L, V, G, N, rails, input, names, at, coil: names.length + V.length, size: names.length + V.length + L.length };
@@ -139,7 +156,7 @@
     col((b) => { b[net.names.length + net.input] = 1; });
     for (const [a, c, cap] of net.C) col((b) => { const g = histG(cap); if (i(a) >= 0) b[i(a)] += g; if (i(c) >= 0) b[i(c)] -= g; });
     net.L.forEach(([, , henries], k) => col((b) => { b[net.coil + k] = -coilH(henries); }));
-    for (const e of net.N) col((b) => { if (i(e.to) >= 0) b[i(e.to)] += 1; if (i(e.from) >= 0) b[i(e.from)] -= 1; });
+    for (const e of net.N) col((b) => { for (const [from, to, k] of e.outs) { if (i(to) >= 0) b[i(to)] += k; if (i(from) >= 0) b[i(from)] -= k; } });
     // rows: each nonlinear part's controlling voltage, what each capacitor and coil remembers
     // (its voltage, its current), then the watched points
     const rows = [...net.N.map((e) => [i(e.p), i(e.m)]), ...net.C.map(([a, c]) => [i(a), i(c)]),
@@ -256,7 +273,10 @@
     const K = net.N.length, off = W.length ? W[0].length - K : 0;
     return { J: new Float64Array(K * K), r: new Float64Array(K), d: new Float64Array(K), act: new Int32Array(K), iterations: 0,
              on: new Uint8Array(K), fixed: new Float64Array(K),
-             laws: net.N.map((e) => e.law), limits: net.N.map((e) => e.limit), self: Float64Array.from(net.N, (e, k) => W[k][off + k]) };
+             laws: net.N.map((e) => e.law), limits: net.N.map((e) => e.limit),
+             // how strongly each junction's current moves any junction's voltage (a transistor's
+             // forward current mostly moves its other junction, not its own)
+             self: Float64Array.from(net.N, (e, k) => Math.max(...net.N.map((_, j) => Math.abs(W[j][off + k])))) };
   };
 
   // The settled state with no signal: capacitors fully charged, nothing changing.
@@ -275,7 +295,7 @@
     if (net.N.length) {
       const op = settle(net, []);
       const c = new Float64Array(1), s = new Float64Array(1);
-      net.N.forEach((e, k) => { e.law(op.v[k], c, s, 0); net.G.push([e.from, e.to, e.p, e.m, s[0]]); });
+      net.N.forEach((e, k) => { e.law(op.v[k], c, s, 0); for (const [from, to, scale] of e.outs) net.G.push([from, to, e.p, e.m, s[0] * scale]); });
     }
     return freqs.map((f) => {
       const w = 2 * Math.PI * f, n = net.size, re = linear(net, () => 0), im = new Float64Array(n * n);
@@ -323,7 +343,9 @@
     const { W, K, nc } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points, (l) => (1.5 * l) / h, (l) => l / h), rows = W.length, m = W[0].length;
     const L = op.y.slice(K, K + nc), B = L.slice(), hist = new Float64Array(nc);
     const v = Float64Array.from(op.v), was = Float64Array.from(op.v), cur = new Float64Array(K), slope = new Float64Array(K), base = new Float64Array(rows);
-    const vin = resample ? resample.up(input) : input, N = vin.length;
+    const inputId = Object.keys(doc.parts).find((id) => doc.parts[id].kind === "input"), level = (settings && settings[inputId]) ?? 1;
+    const scaled = level === 1 ? input : Float64Array.from(input, (x) => x * level); // how hard the input pushes
+    const vin = resample ? resample.up(scaled) : scaled, N = vin.length;
     const outs = points.map(() => new Float64Array(N));
     let railed = 0;
     const work = scratch(net, W), F = new Float64Array(rows * m), P = points.length, rails = Int32Array.from(net.rails);
@@ -351,6 +373,12 @@
     return { out: back(outs[0]), watched: Object.fromEntries(watch.map((w, k) => [w, back(outs[k + 1])])), withinRails: railed === 0, iterations: work.iterations / N };
   }
 
-  const api = { pieces, response, run, taper, GROUND };
+  // The voltage at every point with no signal: where the circuit sits at rest (its bias).
+  function operating(doc, settings) {
+    const net = pieces(doc, settings), op = settle(net, net.names), skip = op.K + op.nc;
+    return Object.fromEntries(net.names.map((n, k) => [n, op.y[skip + k]]));
+  }
+
+  const api = { pieces, response, run, operating, taper, GROUND };
   if (typeof module !== "undefined") module.exports = api; else root.Circuit = api;
 })(typeof self !== "undefined" ? self : this);

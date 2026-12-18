@@ -8,8 +8,7 @@ lessons:
   - title: Why long cables sound dull
     summary: Pickups as coils, resonance, and what loads your guitar.
     kind: analysis
-  - title: A one-transistor clean boost
-    summary: What a transistor does, how it's biased, and what headroom means.
+  - lesson: clean-boost
     kind: circuit
   - title: Reading a frequency curve
     summary: Corner frequencies, decibels, and the plots engineers use.

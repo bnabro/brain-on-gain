@@ -224,3 +224,44 @@ def test_audio_taper_is_about_ten_percent_at_half_way():
     assert circuit.taper("audio", .5) == pytest.approx(.0909, abs=1e-3)
     assert circuit.taper("audio", 0) == 0 and circuit.taper("audio", 1) == 1
     assert circuit.taper("linear", .3) == .3
+
+
+BOOST = circuit.load("clean-boost")
+
+
+def test_transistor_rests_where_ngspice_says():
+    """The DC operating point: where the transistor sits with no signal."""
+    text = circuit.netlist(BOOST) + ".control\nop\nprint v(b) v(c) v(e)\n.endc\n.end\n"
+    WORK.mkdir(exist_ok=True)
+    (WORK / "boost_op.cir").write_text(text)
+    out = subprocess.run(["ngspice", "-b", str(WORK / "boost_op.cir")], capture_output=True, text=True).stdout
+    want = {n: float(next(l for l in out.splitlines() if l.strip().startswith(f"v({n})")).split("=")[1]) for n in "bce"}
+    got = json.loads(subprocess.run(["node", "-e", "const C=require('./site/circuit.js');let t='';process.stdin.on('data',d=>t+=d).on('end',()=>process.stdout.write(JSON.stringify(C.operating(JSON.parse(t),{}))))"],
+                                    input=json.dumps(circuit.for_browser(BOOST)), text=True, capture_output=True, check=True, cwd=ROOT).stdout)
+    for n in "bce":
+        assert got[n] == pytest.approx(want[n], abs=2e-3), n
+
+
+@pytest.mark.parametrize("settings", [{}, {"RE": 100, "RC": 22e3}, {"R1": 220e3}])
+def test_transistor_curve_matches_ngspice(settings):
+    f, v = run_text(circuit.netlist(BOOST, settings), f"boost_{len(settings)}_{settings.get('R1', 0)}", "ac dec 20 20 16k", ["v(out)"])
+    got = browser({"doc": circuit.for_browser(BOOST), "settings": settings, "freqs": list(f.real)})["gain"]
+    assert np.max(abs(db(got) - db(abs(v)))) < .05
+
+
+@pytest.mark.parametrize("level", (0.5, 3))  # clean, and hard enough to clip at the transistor's limits
+def test_transistor_sound_matches_ngspice(level):
+    x = dry("lead")[: int(.5 * RATE)] * level
+    WORK.mkdir(exist_ok=True)
+    up, step = resample_poly(x, OVER, 1), 1 / (RATE * OVER)
+    table = WORK / f"boost_input_{level}.txt"
+    np.savetxt(table, np.c_[np.arange(len(up)) * step, up], fmt="%.8g")
+    source = (f'AIN %vd([IN+ IN-]) fin\n.model fin filesource (file="{table}" amploffset=[0] amplscale=[1] '
+              "timeoffset=0 timescale=1 timerelative=false amplstep=false)")
+    t, v = run_text(circuit.netlist(BOOST, {}, source), f"boost_sound_{level}", f"tran {step:.9g} {len(x) / RATE:.9g} 0 {step:.9g}", ["v(out)"])
+    want = resample_poly(np.interp(np.arange(len(up)) * step, t, v), 1, OVER)
+    got = np.array(browser({"doc": circuit.for_browser(BOOST), "settings": {}, "input": list(map(float, x))})["out"])
+    skip = int(.05 * RATE)
+    error = np.std(got[skip:] - want[skip:len(got)]) / np.std(want[skip:])
+    print(level, f"peak {abs(want).max():.2f} V, error {error:.3%}")
+    assert error < .02

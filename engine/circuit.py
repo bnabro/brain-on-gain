@@ -19,6 +19,7 @@ KINDS = {
     "pot": 3,
     "diode": 2,  # [anode, cathode]: current flows from the first to the second
     "opamp": ("plus", "minus", "out", "power"),
+    "transistor": ("collector", "base", "emitter"),
 }
 NEEDS_VALUE = {"resistor", "capacitor", "inductor", "battery", "source", "pot"}
 TAPERS = {"linear", "audio"}
@@ -78,6 +79,9 @@ def check(doc):
             raise CircuitError(f"{pid}: taper must be one of {', '.join(sorted(TAPERS))}")
         if kind == "opamp" and str(p.get("model")) not in library["opamp"]:
             raise CircuitError(f"{pid}: no op amp model {p.get('model')!r} in models.yaml")
+        if kind == "transistor" and str(p.get("model")) not in library["transistor"]:
+            raise CircuitError(f"{pid}: no transistor model {p.get('model')!r} in models.yaml; "
+                               f"use one of {', '.join(library['transistor'])}")
         if kind == "diode" and str(p.get("model")) not in library["diode"]:
             raise CircuitError(f"{pid}: no diode model {p.get('model')!r} in models.yaml; "
                                f"use one of {', '.join(library['diode'])}")
@@ -106,6 +110,8 @@ def settings(doc, changes=None):
         if p["kind"] == "pot":
             out[pid] = float(p.get("position", 0.5))
             out[pid + ".track"] = number(p["value"])
+        elif p["kind"] == "input":
+            out[pid] = 1.0  # how hard the input pushes: the signal is multiplied by this
         elif "value" in p:
             out[pid] = number(p["value"])
     for pid, v in (changes or {}).items():
@@ -134,7 +140,7 @@ def netlist(doc, changes=None, source="", title=None):
     lib = library["opamp"]
     node = lambda n: "0" if n == GROUND else n
     lines = [f"* {title or doc.get('title', 'circuit')} (generated from circuit.yaml)"]
-    used, diodes = set(), set()
+    used, diodes, transistors = set(), set(), set()
     for pid, p in doc["parts"].items():
         k, pins = p["kind"], p["pins"]
         if k == "resistor":
@@ -154,6 +160,10 @@ def netlist(doc, changes=None, source="", title=None):
                 lines.append(f"R{pid}_1 {node(pins[0])} {node(pins[1])} {one:.9g}")
             if pins[1] != pins[2]:
                 lines.append(f"R{pid}_2 {node(pins[1])} {node(pins[2])} {two:.9g}")
+        elif k == "transistor":
+            m = str(p["model"])
+            transistors.add(m)
+            lines.append(f"Q{pid} {node(pins['collector'])} {node(pins['base'])} {node(pins['emitter'])} {transistor_name(m)}")
         elif k == "diode":
             m = str(p["model"])
             diodes.add(m)
@@ -164,9 +174,22 @@ def netlist(doc, changes=None, source="", title=None):
             lines.append(f"X{pid} {node(pins['plus'])} {node(pins['minus'])} {node(pins['power'])} {node(pins['out'])} OPAMP_{m}")
     for m in sorted(diodes):
         lines.append(diode_model(m, library["diode"][m]))
+    for m in sorted(transistors):
+        lines.append(transistor_model(m, library["transistor"][m]))
     for m in sorted(used):
         lines += opamp_subckt(m, lib[m])
     return "\n".join(lines) + "\n"
+
+
+def transistor_name(model):
+    return "Q_" + re.sub(r"\W", "_", model)
+
+
+def transistor_model(name, m):
+    """Ebers-Moll in ngspice's Gummel-Poon model: everything it adds beyond these is left off."""
+    kind = "PNP" if m.get("type") == "pnp" else "NPN"
+    keys = {"is": "Is", "bf": "Bf", "br": "Br", "rb": "Rb", "cje": "Cje", "cjc": "Cjc", "nf": "Nf", "nr": "Nr"}
+    return f".model {transistor_name(name)} {kind}(" + " ".join(f"{spice}={float(m[k]):.6g}" for k, spice in keys.items() if k in m) + ")"
 
 
 def diode_name(model):
@@ -226,6 +249,9 @@ def for_browser(doc):
             q["model"] = opamp_parts(lib[str(p["model"])])
         if p["kind"] == "diode":
             q["model"] = {"name": str(p["model"]), **diodes[str(p["model"])]}
+        if p["kind"] == "transistor":
+            m = library["transistor"][str(p["model"])]
+            q["model"] = {"name": str(p["model"]), **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
         parts[pid] = q
     return {"title": doc.get("title", ""), "about": doc.get("about", ""), "output": doc["output"], "parts": parts,
             "diodes": {name: {"name": name, **m} for name, m in diodes.items()}}

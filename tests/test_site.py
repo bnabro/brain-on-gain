@@ -7,6 +7,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from playwright.sync_api import Error, sync_playwright
 from build import guided
+from engine.sim import ROOT
 
 AUDIBLE = .01  # rms. A normal step peaks near 0.1; the hidden Real volume bug measured 0.0007.
 LISTEN = """(() => {  // put a meter in front of the speakers
@@ -154,19 +155,22 @@ def test_tone_lesson_text_comes_from_the_circuit_file(page, site):
     assert "Treble-cut capacitor" in page.inner_text("#tip")
 
 
-def test_lesson_one_makes_sound_at_both_depths(page, site):
-    for depth in ("player", "engineer"):
-        page.goto(site + "learn.html?lesson=guitar-knobs", wait_until="domcontentloaded")
-        page.click(f"#depth-{depth}")
-        page.click("#play")
-        hear(page, f"lesson 1 ({depth}), first step")
-        for step in ("volume", "sparkle", "tone", "design"):
-            page.click(f"#s-{step}")
-            hear(page, f"lesson 1 ({depth}), {step}")
+LESSONS = sorted(p.parent.name for p in (ROOT / "circuits").glob("*/lesson.yaml"))
+
+
+@pytest.mark.parametrize("lesson", LESSONS)
+@pytest.mark.parametrize("depth", ("player", "engineer"))
+def test_every_lesson_step_makes_sound(page, site, lesson, depth):
+    page.goto(site + f"learn.html?lesson={lesson}", wait_until="domcontentloaded")
+    page.click(f"#depth-{depth}")
+    page.click("#play")
+    for step in page.locator("#steps button").all_inner_texts():
+        page.click(f"#steps button:text-is('{step}')")
+        hear(page, f"{lesson} ({depth}), {step}")
+        if page.is_visible("#ab-without"):
             page.click("#ab-without")
-            hear(page, f"lesson 1 ({depth}), {step}, compared")
+            hear(page, f"{lesson} ({depth}), {step}, compared")
             page.click("#ab-with")
-        page.click("#play")
 
 
 def test_engineer_questions_are_checked_by_the_simulator(page, site):

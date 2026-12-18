@@ -12,7 +12,7 @@ from engine import circuit
 from engine.circuit import CIRCUITS, CircuitError, number
 
 DEPTHS = {"both", "player", "engineer"}
-UNITS = {"hz", "pct", "db", "ohms", "farads", "n"}
+UNITS = {"hz", "pct", "db", "ohms", "farads", "n", "volts", "times"}
 
 
 def load(name):
@@ -25,7 +25,7 @@ def load(name):
 def check(lesson, doc):
     parts = doc["parts"]
     knobs = {pid for pid, p in parts.items() if p["kind"] == "pot"}
-    settable = set(parts) | {k + ".track" for k in knobs}
+    settable = set(parts) | {k + ".track" for k in knobs}  # an input's "value" is how hard it pushes
     where = lambda step: f"step {step.get('id', '?')}"
     for pid, c in (lesson.get("controls") or {}).items():
         if pid not in settable:
@@ -69,7 +69,19 @@ def for_browser(name):
     lesson, doc = load(name)
     out = dict(lesson)
     out["controls"] = {pid: {**c, "min": number(c["min"]), "max": number(c["max"])} for pid, c in (lesson.get("controls") or {}).items()}
+    nums = lambda d: {k: number(v) for k, v in (d or {}).items()}  # "430k" -> 430000.0
+    out["steps"] = []
+    for step in lesson["steps"]:
+        step = dict(step)
+        if "set" in step:
+            step["set"] = nums(step["set"])
+        if (step.get("compare") or {}).get("settings"):
+            step["compare"] = {**step["compare"], "settings": nums(step["compare"]["settings"])}
+        if (step.get("predict") or {}).get("set"):
+            step["predict"] = {**step["predict"], "set": nums(step["predict"]["set"])}
+        out["steps"].append(step)
     out["circuit"] = circuit.for_browser(doc)
+    out.setdefault("input_volts", 0.3)
     return out
 
 
