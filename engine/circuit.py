@@ -20,7 +20,10 @@ KINDS = {
     "diode": 2,  # [anode, cathode]: current flows from the first to the second
     "opamp": ("plus", "minus", "out", "power"),
     "transistor": ("collector", "base", "emitter"),
+    "triode": ("plate", "grid", "cathode"),
+    "pentode": ("plate", "screen", "grid", "cathode"),  # beam power tubes (6L6, KT88) too
 }
+TUBES = ("triode", "pentode")
 NEEDS_VALUE = {"resistor", "capacitor", "inductor", "battery", "source", "pot"}
 TAPERS = {"linear", "audio", "reverse"}  # B, A and C on a pot's label
 SMALLEST_OHMS = 1  # a pot turned all the way still has about an ohm of contact
@@ -84,6 +87,9 @@ def check(doc):
         if kind == "transistor" and str(p.get("model")) not in library["transistor"]:
             raise CircuitError(f"{pid}: no transistor model {p.get('model')!r} in models.yaml; "
                                f"use one of {', '.join(library['transistor'])}")
+        if kind in TUBES and str(p.get("model")) not in library[kind]:
+            raise CircuitError(f"{pid}: no {kind} model {p.get('model')!r} in models.yaml; "
+                               f"use one of {', '.join(library[kind])}")
         if kind == "diode" and str(p.get("model")) not in library["diode"]:
             raise CircuitError(f"{pid}: no diode model {p.get('model')!r} in models.yaml; "
                                f"use one of {', '.join(library['diode'])}")
@@ -179,12 +185,15 @@ def netlist(doc, changes=None, source="", title=None):
             m = v[pid + ".model"]
             diodes.add(m)
             lines.append(f"D{pid} {node(pins[0])} {node(pins[1])} {diode_name(m)}")
+        elif k in TUBES:
+            lines += tube_lines(pid, k, pins, p["model"])
+            diodes.add("tube-grid")
         elif k == "opamp":
             m = str(p["model"])
             used.add(m)
             lines.append(f"X{pid} {node(pins['plus'])} {node(pins['minus'])} {node(pins['power'])} {node(pins['out'])} OPAMP_{m}")
     for m in sorted(diodes):
-        lines.append(diode_model(m, library["diode"][m]))
+        lines.append(".model DTUBEGRID D(IS=1e-9 N=1)" if m == "tube-grid" else diode_model(m, library["diode"][m]))
     for m in sorted(transistors):
         lines.append(transistor_model(m, library["transistor"][m]))
     for m in sorted(used):
@@ -215,6 +224,43 @@ def diode_model(name, m):
     extra = extra.replace(" m=", " M=")
     return (f".model {diode_name(name)} D(Is={m['is']:.6g} N={m['n']:.6g} Rs={m['rs']:.6g} "
             f"Cjo={m['cjo']:.6g}{extra})")
+
+
+def tube(kind, name):
+    """A tube's model as the browser's solver takes it: numbers only, plus its name."""
+    m = models()[kind][str(name)]
+    return {"name": str(name), **{k: float(v) for k, v in m.items() if k != "about"}}
+
+
+def softplus(z):
+    """ln(1 + e^z) for ngspice, written so it never overflows (as site/circuit.js does)."""
+    return f"(uramp({z})+ln(1+exp(-abs({z}))))"
+
+
+def tube_lines(pid, kind, pins, name):
+    """A tube for ngspice: Koren's equations as behavioral current sources, the grid-current
+    diode, and the capacitances between the electrodes. The same as site/circuit.js solves."""
+    t, node = tube(kind, name), lambda n: "0" if n == GROUND else n
+    p, g, k = node(pins["plate"]), node(pins["grid"]), node(pins["cathode"])
+    vg, vp = f"v({g},{k})", f"v({p},{k})"
+    lines = []
+    if kind == "triode":
+        z = f"({t['kp']:.9g}*(1/{t['mu']:.9g}+{vg}/sqrt({t['kvb']:.9g}+{vp}*{vp})))"
+        e1 = f"({vp}/{t['kp']:.9g}*{softplus(z)})"
+        lines.append(f"B{pid}p {p} {k} I=2*pow(uramp({e1}),{t['ex']:.9g})/{t['kg1']:.9g}")
+        caps = [("cg", g, k, t["ccg"]), ("gp", g, p, t["cgp"]), ("cp", k, p, t["ccp"])]
+    else:
+        s = node(pins["screen"])
+        vs = f"v({s},{k})"
+        z = f"({t['kp']:.9g}*(1/{t['mu']:.9g}+{vg}/max({vs},1e-9)))"
+        e1 = f"(max({vs},1e-9)/{t['kp']:.9g}*{softplus(z)})"
+        lines.append(f"B{pid}p {p} {k} I=({vs}>0)*2*pow(uramp({e1}),{t['ex']:.9g})/{t['kg1']:.9g}*atan({vp}/{t['kvb']:.9g})")
+        lines.append(f"B{pid}s {s} {k} I=pow(uramp({vs}/{t['mu']:.9g}+{vg}),{t['ex']:.9g})/{t['kg2']:.9g}")
+        caps = [("cg", g, k, t["ccg"]), ("gp", g, p, t["cpg"]), ("cp", k, p, t["ccp"])]
+    lines.append(f"R{pid}gi {g} {pid}_gi {t['rgi'] + 1:.9g}")
+    lines.append(f"D{pid}g {pid}_gi {k} DTUBEGRID")
+    lines += [f"C{pid}{tag} {a} {b} {c:.9g}" for tag, a, b, c in caps if c > 0]
+    return lines
 
 
 def opamp_parts(model):
@@ -266,6 +312,8 @@ def for_browser(doc):
         if p["kind"] == "transistor":
             m = library["transistor"][str(p["model"])]
             q["model"] = {"name": str(p["model"]), **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
+        if p["kind"] in TUBES:
+            q["model"] = tube(p["kind"], p["model"])
         parts[pid] = q
     transistors = {name: {"name": name, **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
                    for name, m in library["transistor"].items()}

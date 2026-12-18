@@ -81,3 +81,132 @@ transistor:
     rb: 60
     cje: 30.0e-12
     cjc: 20.0e-12
+
+# Tubes: Norman Koren's equations and parameters, from "Improved vacuum tube models for SPICE
+# simulations" (Glass Audio, 1996; normankoren.com/Audio/Tubemodspice_article.html), with Table 1 as
+# corrected in the article's errata (wdv.com/Electronics/Software/SpiceVacuumTubes/errata.txt).
+# Triode plate current, from the grid and plate voltages (both measured from the cathode):
+#   E1 = (Vpk / kp) ln(1 + exp(kp (1/mu + Vgk / sqrt(kvb + Vpk²))))    Ip = 2 E1^ex / kg1 when E1 > 0
+# Pentode (and beam tetrode) plate and screen current:
+#   E1 = (Vg2k / kp) ln(1 + exp(kp (1/mu + Vg1k / Vg2k)))    Ip = 2 E1^ex / kg1 × atan(Vpk / kvb)
+#   Ig2 = (Vg2k / mu + Vg1k)^ex / kg2
+# Grid current flows through rgi into a diode once the grid goes positive of the cathode.
+# Capacitances between the electrodes: ccg cathode-grid, cgp (cpg for a pentode) grid-plate,
+# ccp cathode-plate. These are fits to published curves: good for how a stage behaves, not exact
+# for any one tube, which vary by tens of percent from each other anyway.
+triode:
+  12AX7:
+    about: The high-gain twin triode in the preamp of nearly every guitar amp. Also sold as ECC83.
+    mu: 100
+    ex: 1.4
+    kg1: 1060
+    kp: 600
+    kvb: 300
+    rgi: 2000
+    ccg: 2.3e-12
+    cgp: 2.4e-12
+    ccp: 0.9e-12
+  12AT7:
+    about: A medium-gain twin triode, often the phase inverter or reverb driver. Also ECC81.
+    mu: 60
+    ex: 1.35
+    kg1: 460
+    kp: 300
+    kvb: 300
+    rgi: 2000
+    ccg: 2.7e-12
+    cgp: 2.2e-12
+    ccp: 1.0e-12
+  12AU7:
+    about: A low-gain twin triode, for cleaner preamps, drivers and cathode followers. Also ECC82.
+    mu: 21.5
+    ex: 1.3
+    kg1: 1180
+    kp: 84
+    kvb: 300
+    rgi: 2000
+    ccg: 2.5e-12
+    cgp: 2.0e-12
+    ccp: 1.0e-12
+  6DJ8:
+    about: A low-noise, medium-gain twin triode from hi-fi and test gear. Also ECC88.
+    mu: 28
+    ex: 1.3
+    kg1: 330
+    kp: 320
+    kvb: 300
+    rgi: 2000
+    ccg: 2.3e-12
+    cgp: 2.1e-12
+    ccp: 0.7e-12
+  2A3:
+    about: A directly heated power triode, the classic single-ended hi-fi output tube.
+    mu: 4.2
+    ex: 1.4
+    kg1: 1500
+    kp: 60
+    kvb: 300
+    rgi: 1000
+    ccg: 8.0e-12
+    cgp: 17.0e-12
+    ccp: 6.0e-12
+  300B:
+    about: The best-known directly heated power triode.
+    mu: 3.95
+    ex: 1.4
+    kg1: 1550
+    kp: 65
+    kvb: 300
+    rgi: 1000
+    ccg: 10.0e-12
+    cgp: 16.0e-12
+    ccp: 5.0e-12
+pentode:
+  6L6GC:
+    about: The beam power tube behind the American clean sound, from Fender's bigger amps on.
+    mu: 8.7
+    ex: 1.35
+    kg1: 1460
+    kg2: 4500
+    kp: 48
+    kvb: 12
+    rgi: 1000
+    ccg: 11.0e-12
+    cpg: 0.85e-12
+    ccp: 8.0e-12
+  EL34:
+    about: The power pentode behind the British crunch of Marshalls. Also 6CA7.
+    mu: 11
+    ex: 1.35
+    kg1: 650
+    kg2: 4200
+    kp: 60
+    kvb: 24
+    rgi: 1000
+    ccg: 15.0e-12
+    cpg: 1.0e-12
+    ccp: 8.0e-12
+  "6550":
+    about: A big beam power tube, used for clean headroom in bass and high-power amps.
+    mu: 7.9
+    ex: 1.35
+    kg1: 890
+    kg2: 4200
+    kp: 60
+    kvb: 24
+    rgi: 1000
+    ccg: 14.0e-12
+    cpg: 0.85e-12
+    ccp: 12.0e-12
+  KT88:
+    about: A beam power tube close to the 6550, in high-power guitar, bass and hi-fi amps.
+    mu: 8.8
+    ex: 1.35
+    kg1: 730
+    kg2: 4200
+    kp: 32
+    kvb: 16
+    rgi: 1000
+    ccg: 14.0e-12
+    cpg: 0.85e-12
+    ccp: 12.0e-12

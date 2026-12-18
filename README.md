@@ -202,6 +202,14 @@ Parts can be resistors, capacitors, inductors (coils), pots (`pins: [end, wiper,
 `position`, and `taper: audio` for volume-style tracks), batteries, fixed sources, one input,
 diodes, NPN and PNP transistors, and op amps (models in `circuits/models.yaml`).
 Op amps include their speed limit and the point where they run out of battery.
+
+Tubes are `triode` (`pins: {plate, grid, cathode}`) and `pentode` (`pins: {plate, screen, grid,
+cathode}`), using Norman Koren's models: plate current, screen current, grid current when the
+grid goes positive, and the capacitances between the electrodes. The models are for 12AX7, 12AT7,
+12AU7, 6DJ8, 2A3, 300B, 6L6GC, EL34, 6550 and KT88, with values from Koren's corrected table.
+`tests/test_tubes.py` checks every tube's plate curves, a 12AX7 preamp stage
+(`circuits/triode-stage`) and an EL34 output stage against ngspice running the same equations.
+Heaters aren't modelled: a tube in a circuit is always warm, and cold once the power is off.
 The tests catch unconnected pins, unknown parts and missing explanations.
 
 Both lessons are solved from these files. The original `stage.cir` stays as the reference

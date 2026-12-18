@@ -6,9 +6,10 @@ from functools import lru_cache
 
 import yaml
 
-from engine.circuit import CIRCUITS, CircuitError, models, number, opamp_parts
+from engine.circuit import CIRCUITS, CircuitError, models, number, opamp_parts, tube
 
 SEMICONDUCTORS = ("diode", "transistor", "opamp")
+NUMBERED = SEMICONDUCTORS + ("triode", "pentode")  # bought by part number, each tied to a simulation model
 LIMIT = 1e-6  # values match when they agree to a millionth
 
 
@@ -76,7 +77,7 @@ def problem(pid, part):
     if not is_part(part):
         return None
     kind = part["kind"]
-    if kind in SEMICONDUCTORS:
+    if kind in NUMBERED:
         try:
             part_number(part)
         except CircuitError as e:
@@ -129,7 +130,7 @@ def bom(doc):
         if not is_part(part):
             continue
         kind = part["kind"]
-        if kind in SEMICONDUCTORS:
+        if kind in NUMBERED:
             name = part_number(part)
             entry = c[kind][name]
             key, row = (kind, name), {"part": name, "description": entry["description"], "note": entry.get("note", "")}
@@ -156,7 +157,7 @@ def bom(doc):
             shared = "One chip holds both " + " and ".join(r["refs"]) if len(r["refs"]) == 2 else f"Each chip holds {per} of these"
             r["note"] = (r["note"] + " " if r["note"] else "") + shared + "."
         out.append(r)
-    order = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "battery"]
+    order = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "triode", "pentode", "battery"]
     return sorted(out, key=lambda r: (order.index(r["kind"]), r["refs"][0]))
 
 
@@ -165,6 +166,8 @@ def simulation(kind, model):
     m = models()[kind][str(model)]
     if kind == "opamp":
         return {"name": str(model), **opamp_parts(m)}
+    if kind in ("triode", "pentode"):
+        return tube(kind, model)
     return {"name": str(model), **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
 
 
@@ -176,5 +179,5 @@ def for_browser():
         "capacitor": {t: {"values": values("capacitor", t), "description": e["description"], "note": e.get("note", "")} for t, e in c["capacitor"].items()},
         "pot": {"values": values("pot"), "tapers": c["pot"]["tapers"], "description": c["pot"]["description"]},
         "battery": {"values": values("battery"), "description": c["battery"]["description"]},
-        **{k: {name: {**e, "model": str(e["model"]), "simulation": simulation(k, e["model"])} for name, e in c[k].items()} for k in SEMICONDUCTORS},
+        **{k: {name: {**e, "model": str(e["model"]), "simulation": simulation(k, e["model"])} for name, e in c[k].items()} for k in NUMBERED},
     }

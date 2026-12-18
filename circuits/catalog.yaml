@@ -86,3 +86,42 @@ opamp:
     model: LM308
     channels: 1
     description: Single op amp, 8-pin DIP, with a 30 pF compensation capacitor
+# Tubes, by the type number on the glass. A twin triode is two triodes in one bottle, like a dual
+# op amp. Voltage ratings for the parts around them aren't in the catalog yet: a tube stage needs
+# capacitors rated for its supply, not the 63 V of the pedal parts above.
+triode:
+  12AX7:
+    model: 12AX7
+    channels: 2
+    description: Twin triode, high gain (ECC83), 9-pin
+  12AT7:
+    model: 12AT7
+    channels: 2
+    description: Twin triode, medium gain (ECC81), 9-pin
+  12AU7:
+    model: 12AU7
+    channels: 2
+    description: Twin triode, low gain (ECC82), 9-pin
+  6DJ8:
+    model: 6DJ8
+    channels: 2
+    description: Twin triode, medium gain, low noise (ECC88), 9-pin
+  2A3:
+    model: 2A3
+    description: Directly heated power triode, 4-pin
+  300B:
+    model: 300B
+    description: Directly heated power triode, 4-pin
+pentode:
+  6L6GC:
+    model: 6L6GC
+    description: Beam power tube, octal
+  EL34:
+    model: EL34
+    description: Power pentode (6CA7), octal
+  "6550":
+    model: "6550"
+    description: Beam power tube, octal
+  KT88:
+    model: KT88
+    description: Beam power tube, octal
