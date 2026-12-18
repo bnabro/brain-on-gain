@@ -42,7 +42,7 @@
     for (const d of ["player", "engineer"]) $("depth-" + d).setAttribute("aria-pressed", depth === d);
     $("path").innerHTML = plan.lessons.map((l, i) => {
       const done = l.lesson && p.lessons[l.lesson] || {}, side = l.kind === "analysis" && depth === "player";
-      const ticks = l.lesson ? ["player", "engineer"].map((d) => `<span class="tick${done[d] ? " on" : ""}" title="${d === "player" ? "Player" : "Engineer"} depth ${done[d] ? "done" : "not done yet"}">${done[d] ? "✓" : ""} ${d === "player" ? "Player" : "Engineer"}</span>`).join("") : "";
+      const ticks = l.lesson ? (l.engineer_only ? ["engineer"] : ["player", "engineer"]).map((d) => `<span class="tick${done[d] ? " on" : ""}" title="${d === "player" ? "Player" : "Engineer"} depth ${done[d] ? "done" : "not done yet"}">${done[d] ? "✓" : ""} ${d === "player" ? "Player" : "Engineer"}</span>`).join("") : "";
       const go = l.href ? `<a class="go button" href="${l.href}">${l.lesson && (done.player || done.engineer) ? "Go again" : "Start"}</a>` : `<span class="soon">Coming soon</span>`;
       const deeper = l.deeper ? ` <a class="button" href="${l.deeper.href}">${l.deeper.title}</a>` : "";
       return `<li class="stop ${l.kind}${l.href ? "" : " later"}${side ? " side" : ""}">

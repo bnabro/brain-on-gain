@@ -166,7 +166,9 @@ def test_every_lesson_step_makes_sound(page, site, lesson, depth):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("response", lambda r: r.status >= 400 and not r.url.endswith("favicon.ico") and errors.append(f"{r.status} {r.url}"))
     page.goto(site + f"learn.html?lesson={lesson}", wait_until="domcontentloaded")
-    page.click(f"#depth-{depth}")
+    page.wait_for_selector("#steps button")
+    if page.locator(f"#depth-{depth}").count():  # Engineer-only lessons have no depth switch
+        page.click(f"#depth-{depth}")
     page.click("#play")
     for step in page.locator("#steps button").all_inner_texts():
         page.click(f"#steps button:text-is('{step}')")

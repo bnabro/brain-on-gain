@@ -16,8 +16,9 @@ UNITS = {"hz", "pct", "db", "ohms", "farads", "n", "volts", "times"}
 
 
 def load(name):
+    """A lesson and its circuit: the one beside it, or another lesson's, named by `circuit:`."""
     lesson = yaml.safe_load((CIRCUITS / name / "lesson.yaml").read_text())
-    doc = circuit.load(name)
+    doc = circuit.load(lesson.get("circuit", name))
     check(lesson, doc)
     return lesson, doc
 
@@ -56,6 +57,9 @@ def check(lesson, doc):
             for pid in s:
                 if pid not in settable:
                     raise CircuitError(f"{where(step)}: sets {pid}, which isn't in the circuit")
+        labels = (step.get("compare") or {}).get("labels")
+        if labels is not None and len(labels) != 2:
+            raise CircuitError(f"{where(step)}: a comparison needs exactly two labels; quote any label with a comma in it")
         q = step.get("predict")
         if q:
             for key in ("ask", "answer", "unit", "check", "explain"):
@@ -75,9 +79,10 @@ def check(lesson, doc):
 def for_browser(name):
     lesson, doc = load(name)
     out = dict(lesson)
-    out["controls"] = {pid: (c if "choices" in c else {**c, "min": number(c["min"]), "max": number(c["max"])})
-                       for pid, c in (lesson.get("controls") or {}).items()}
     nums = lambda d: {k: (str(v) if k.endswith(".model") else number(v)) for k, v in (d or {}).items()}  # "430k" -> 430000.0
+    out["controls"] = {pid: ({**c, "choices": [[label, nums(change)] for label, change in c["choices"]]} if "choices" in c
+                             else {**c, "min": number(c["min"]), "max": number(c["max"])})
+                       for pid, c in (lesson.get("controls") or {}).items()}
     out["steps"] = []
     for step in lesson["steps"]:
         step = dict(step)
@@ -101,6 +106,7 @@ def course():
             lesson, _ = load(item["lesson"])
             item.setdefault("title", lesson["title"])
             item.setdefault("summary", lesson["summary"])
+            item["engineer_only"] = bool(lesson.get("engineer_only"))
             item["href"] = f"learn.html?lesson={item['lesson']}"
     return plan
 

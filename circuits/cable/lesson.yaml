@@ -1,0 +1,187 @@
+# Lesson 2, an Engineer lesson. It uses lesson 1's guitar circuit (circuits/guitar-knobs).
+# Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
+
+id: cable
+circuit: guitar-knobs
+engineer_only: true
+number: 2
+title: Why long cables sound dull
+summary: Your pickup is a filter that wants to ring. What damps it, what moves it, and why humbucker guitars use 500k pots.
+listen: dry
+input_volts: 0.3
+
+controls:
+  CABLE: { label: Cable length, min: 90p, max: 2.4n, log: true, show: ft, scale: 33333333333, low: Short, high: Long }
+  AMP: { label: Amp input, min: 100k, max: 2M, log: true, show: ohms, low: Heavier load, high: Lighter load }
+  PICKUP:
+    label: Pickup
+    choices:
+      - [Single coil, { PUL: 2.5, PUR: 6k, PUC: 100p }]
+      - [Humbucker, { PUL: 4.5, PUR: 8k, PUC: 150p }]
+  POTS:
+    label: Volume and tone pots
+    choices:
+      - [250k, { VOL.track: 250k, TONE.track: 250k }]
+      - [500k, { VOL.track: 500k, TONE.track: 500k }]
+
+curve: { min: -30, max: 20 }
+
+steps:
+  - id: ring
+    nav: Ringing
+    title: A pickup that wants to ring
+    parts: [PUL, PUR, CABLE, AMP]
+    set: { VOL: 1, TONE: 1, VOL.track: 1G, TONE.track: 1G, CABLE: 500p, AMP: 1M, PUL: 2.5, PUR: 6k, PUC: 100p }
+    compare: { labels: ["Pickup, cable and amp alone", "With the guitar's knobs"], settings: { VOL.track: 250k, TONE.track: 250k } }
+    lead: >
+      In lesson 1 you found a sparkle peak where the pickup's coil and the cable's capacitance trade energy back
+      and forth. Here the volume and tone pots are taken out, so you hear that pairing on its own. It rings much
+      harder.
+    now: >
+      Alone, the pickup and cable peak at {peak()|hz}, {peakgain()|db} above the low notes. With the guitar's knobs
+      back in, the peak is only {peakgain("compare")|db}.
+    try: Switch between the two. Without the knobs, the guitar sounds glassy and harsh.
+    engineer:
+      - title: A filter you can't switch off
+        text: >
+          A coil in series and a capacitance across the output make a <b>second-order low-pass filter</b>: flat for
+          low notes, a peak at f = 1 ÷ (2π√(LC)), then falling fast, about 12 dB for every doubling of pitch. How tall
+          the peak is depends on how much the circuit loses each time energy swaps between the coil and the capacitance.
+          That's measured by <b>Q</b>: the height of the peak, compared with the low notes, is roughly Q.
+      - title: Two things soak up the ringing
+        text: >
+          The coil's own resistance, in series, and the amp's input, across the output. In series, smaller is better
+          for ringing. Across the output, bigger is better. Q = 1 ÷ (R<sub>coil</sub> × √(C ÷ L) + √(L ÷ C) ÷ R<sub>across</sub>).
+    predict:
+      ask: >
+        The coil is {PUL|henries} with {PUR|ohms} of wire. The cable and the pickup's own capacitance add up to
+        {CABLE + PUC|farads}, and the amp puts {AMP|ohms} across the output. Using the formula above, what's Q?
+      answer: 1 / (PUR * sqrt((CABLE + PUC) / PUL) + sqrt(PUL / (CABLE + PUC)) / AMP)
+      unit: n
+      check: 10 ^ (peakgain() / 20)
+      agree: 0.1
+      explain: >
+        Q comes out at {answer|n}, and the simulated peak is {check|n} times the level of the low notes. That's a
+        lot of ringing: nearly {peakgain()|db}.
+
+  - id: knobs
+    nav: The knobs
+    title: The knobs tame it
+    parts: [VOL, TONE]
+    set: { VOL.track: 250k, TONE.track: 250k, CABLE: 500p, AMP: 1M, PUL: 2.5, PUR: 6k, PUC: 100p }
+    compare: { labels: [With the knobs, Without them], settings: { VOL.track: 1G, TONE.track: 1G } }
+    lead: >
+      Your volume and tone knobs each put a 250k track across the pickup, even when they're both on 10. Together
+      with the amp, that's a much heavier load than the amp alone, and it soaks up most of the ringing.
+    now: The peak is {peakgain()|db} at {peak()|hz}.
+    try: Switch between the two again. The knobs are part of your guitar's sound even when you never touch them.
+    engineer:
+      - title: Resistors across the output add up side by side
+        text: >
+          The volume track, the tone track (its capacitor barely counts at these pitches) and the amp all sit across
+          the output, in parallel. Together they're less than any one of them, which makes the √(L ÷ C) ÷ R part of
+          the Q formula much bigger, and Q much smaller.
+    predict:
+      ask: >
+        The two {VOL.track|ohms} tracks and the {AMP|ohms} amp side by side make {par(VOL.track, TONE.track, AMP)|ohms}.
+        Using the same Q formula with that across the output, what's Q now?
+      answer: 1 / (PUR * sqrt((CABLE + PUC) / PUL) + sqrt(PUL / (CABLE + PUC)) / par(VOL.track, TONE.track, AMP))
+      unit: n
+      check: 10 ^ (peakgain() / 20)
+      agree: 0.1
+      explain: >
+        Q drops to {answer|n}, and the simulated peak is {check|n} times the low notes. The formula is close but a
+        little low: with this much damping the peak is broad, and its top sits slightly above Q.
+
+  - id: cable
+    nav: Cable
+    title: What a longer cable does
+    parts: [CABLE]
+    controls: [CABLE]
+    set: { CABLE: 900p, VOL.track: 250k, TONE.track: 250k, AMP: 1M, PUL: 2.5, PUR: 6k, PUC: 100p }
+    compare: { labels: [Your cable, 15 feet], settings: { CABLE: 500p } }
+    lead: >
+      A guitar cable is two conductors side by side, so it's a capacitor: roughly 30 pF for every foot, depending on
+      the cable. A longer cable adds capacitance to the pickup's ringing pair.
+    now: >
+      With about {CABLE * 33333333333|ft} of cable, the peak is at {peak()|hz}, {peakgain()|db} high, and 5 kHz
+      comes out {gain(5000)|db}.
+    try: Drag the length from short to long while the chords play.
+    after:
+      - title: Darker, not just quieter
+        text: >
+          More capacitance moves the peak lower and, surprisingly, makes it a little taller. Above the peak the treble
+          falls away fast. So a long cable doesn't turn the treble down evenly: it moves the sparkle down into the
+          middle, where it sounds darker and a bit honky.
+    engineer:
+      - title: Why taller
+        text: >
+          In the Q formula, more C makes the coil-resistance part bigger but the √(L ÷ C) ÷ R part smaller. Here the
+          second part dominates, so Q goes up.
+    predict:
+      ask: >
+        With {CABLE|farads} of cable plus the pickup's {PUC|farads}, and a {PUL|henries} coil, where should the peak be?
+      answer: 1 / (2 * pi * sqrt(PUL * (CABLE + PUC)))
+      unit: hz
+      check: peak()
+      agree: 0.15
+      explain: >
+        The formula gives {answer|hz}; the simulated guitar peaks at {check|hz}, pulled down slightly by the damping.
+
+  - id: pots
+    nav: 500k pots
+    title: Why humbucker guitars use 500k pots
+    parts: [PUL, VOL, TONE]
+    controls: [PICKUP, POTS]
+    set: { CABLE: 500p, PUL: 4.5, PUR: 8k, PUC: 150p, VOL.track: 250k, TONE.track: 250k }
+    compare: { labels: [Your setting, Single coil and 250k pots], settings: { PUL: 2.5, PUR: 6k, PUC: 100p, VOL.track: 250k, TONE.track: 250k } }
+    lead: >
+      A humbucker is two coils with more wire in total. Typical values are shown here, though real pickups vary a
+      lot. More coil means a lower peak, so a humbucker sounds warmer and darker. Builders make up for it with
+      500k pots, which damp less.
+    now: The peak is at {peak()|hz}, {peakgain()|db} high. 5 kHz comes out {gain(5000)|db}.
+    try: Start with a humbucker and 250k pots, then switch to 500k pots. Then try a single coil with 500k pots.
+    engineer:
+      - title: Two separate dials
+        text: >
+          The coil and capacitance set where the peak is. The resistances set how tall it is. Swapping 250k pots for 500k
+          leaves the peak where it is and makes it taller, so the guitar gets more sparkle without moving it.
+
+  - id: design
+    nav: Design
+    title: Your rig
+    free: true
+    controls: [PICKUP, POTS, CABLE, AMP]
+    compare: { labels: [Your rig, Lesson 1's guitar], stock: true }
+    lead: >
+      Put together a pickup, pots, cable and amp, and see where the peak lands and how tall it is.
+    now: >
+      Peak: {peak()|hz}, {peakgain()|db}. Q by the formula: {1 / (PUR * sqrt((CABLE + PUC) / PUL) + sqrt(PUL / (CABLE + PUC)) / par(VOL.track, TONE.track, AMP))|n}.
+    try: Find the brightest rig you can, then the darkest. Which change moved the sound the most?
+
+drawing:
+  size: [760, 320]
+  boxes:
+    - [30, 64, 300, 218, Pickup]
+    - [588, 116, 682, 262, Cable]
+    - [690, 116, 756, 262, Amp]
+  wires:
+    - [60, 170, 60, 110, 90, 110]
+    - [170, 110, 180, 110]
+    - [240, 110, 510, 110, 510, 150]
+    - [370, 110, 370, 130]
+    - [370, 210, 370, 230]
+    - [510, 270, 510, 290]
+    - [570, 150, 714, 150, 714, 170]
+  dots: [[270, 110], [370, 110], [620, 150], [370, 230]]
+  grounds: [[60, 230], [270, 190], [370, 290], [510, 290], [620, 230], [714, 230]]
+  parts:
+    IN: { from: [60, 170], to: [60, 230], short: Strings, label: [28, 0, start] }
+    PUL: { from: [90, 110], to: [170, 110], short: Coil }
+    PUR: { from: [180, 110], to: [240, 110], short: Wire }
+    PUC: { from: [270, 110], to: [270, 190], label: [-20, 0, end] }
+    TONE: { from: [370, 130], to: [370, 210], short: Tone, wiper: { side: right, reach: 400, then: [[400, 230], [370, 230]] }, label: [-18, 0, end] }
+    CT: { from: [370, 230], to: [370, 290], label: [18, 0, start] }
+    VOL: { from: [510, 270], to: [510, 150], short: Volume, wiper: { side: right, reach: 570, then: [[570, 150]] }, label: [-18, 0, end] }
+    CABLE: { from: [620, 150], to: [620, 230], label: [16, 0, start] }
+    AMP: { from: [714, 170], to: [714, 230], label: [14, 0, start] }

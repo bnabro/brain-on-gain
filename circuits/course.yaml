@@ -5,8 +5,7 @@
 lessons:
   - lesson: guitar-knobs
     kind: circuit
-  - title: Why long cables sound dull
-    summary: Pickups as coils, resonance, and what loads your guitar.
+  - lesson: cable
     kind: analysis
   - lesson: clean-boost
     kind: circuit
