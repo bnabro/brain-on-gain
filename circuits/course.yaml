@@ -15,10 +15,8 @@ lessons:
     kind: circuit
   - lesson: buffers
     kind: analysis
-  - title: The Tube Screamer style overdrive
-    summary: Op amps, soft clipping, and the famous mid hump.
+  - lesson: tube-screamer
     kind: circuit
-    href: index.html
     deeper: { title: Inside its tone knob, href: tone.html }
   - lesson: harmonics
     kind: analysis
