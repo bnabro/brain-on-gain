@@ -6,11 +6,6 @@ resource "aws_iam_openid_connect_provider" "github" {
   client_id_list = ["sts.amazonaws.com"]
 }
 
-locals {
-  owner = split("/", var.github_repo)[0]
-  name  = split("/", var.github_repo)[1]
-}
-
 data "aws_iam_policy_document" "deploy_trust" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -28,10 +23,12 @@ data "aws_iam_policy_document" "deploy_trust" {
 
     # Repositories created after July 15, 2026 carry numeric IDs in this claim.
     # Only the main branch of this one repository can deploy.
+    # Matched on GitHub's permanent numeric IDs. The names in the claim change when an
+    # account or repository is renamed; the IDs never do, and are never reused.
     condition {
-      test     = "StringEquals"
+      test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${local.owner}@${var.github_owner_id}/${local.name}@${var.github_repo_id}:ref:refs/heads/main"]
+      values   = ["repo:*@${var.github_owner_id}/*@${var.github_repo_id}:ref:refs/heads/main"]
     }
   }
 }
