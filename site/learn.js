@@ -188,6 +188,11 @@ function drawCircuit() {
   for (const [x, y] of d.dots || []) s += `<circle cx="${x}" cy="${y}" r="4" fill="${L}"/>`;
   for (const [x, y] of d.grounds || []) s += ln(`M${x} ${y}v6M${x - 14} ${y + 6}h28M${x - 9} ${y + 12}h18M${x - 4} ${y + 18}h8`);
   for (const [x, y, t, a] of d.text || []) s += tx(x, y, t, SOFT, a || "start", 13);
+  // Net labels: text that connects. Every label with the same text is the same point in the circuit.
+  for (const [x, y, t, a = "start"] of d.labels || []) {
+    const [lx, ly, anchor] = { start: [x + 7, y + 5, "start"], end: [x - 7, y + 5, "end"], above: [x, y - 9, "middle"], below: [x, y + 19, "middle"] }[a];
+    s += `<circle cx="${x}" cy="${y}" r="2.5" fill="${SOFT}"/>` + tx(lx, ly, t, SOFT, anchor, 13);
+  }
   for (const [pid, g] of Object.entries(d.parts)) {
     const p = doc.parts[pid], c = col(pid);
     if (p.kind === "transistor") { // centre at g.at: base to the left, collector up, emitter down
