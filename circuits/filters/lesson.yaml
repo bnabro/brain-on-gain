@@ -1,0 +1,190 @@
+# Lesson 4, an Engineer lesson.
+# Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
+
+id: filters
+engineer_only: true
+number: 4
+title: Reading a frequency curve
+summary: The plots engineers use. Decibels, the log axis, corner frequencies, and how steeply a filter cuts.
+listen: dry
+input_volts: 0.3
+
+controls:
+  R1: { min: 1k, max: 100k, log: true, show: ohms, low: Brighter, high: Darker }
+  C1: { min: 1n, max: 1u, log: true, show: farads, low: Brighter, high: Darker }
+  C2: { min: 100p, max: 10u, log: true, show: farads, low: Thinner, high: Fuller }
+  STAGES:
+    label: Treble cut
+    choices:
+      - [One stage, { R3: 1, C3: 1p }]
+      - [Two stages, { R3: 10k, C3: 10n }]
+
+curve: { min: -80, max: 10 }
+
+steps:
+  - id: axes
+    nav: The axes
+    title: Reading the axes
+    parts: [R1, C1]
+    set: { R1: 10k, C1: 10n, R3: 1, C3: 1p, C2: 10u }
+    compare: { labels: [Through the filter, Straight through], bypass: true }
+    lead: >
+      Every lesson so far has shown a curve of how loud each pitch comes out. Engineers call it a
+      <b>frequency response</b> or <b>Bode plot</b>, and it has two tricks in its axes.
+    now: At 10 kHz this filter lets through {gain(10000)|db}, which is {ratio(10000)|pct} of the voltage.
+    engineer:
+      - title: Pitch on a stretched scale
+        text: >
+          Across the bottom, each grid line is ten times the one before: 100 Hz, 1 kHz, 10 kHz. That's a
+          <b>log scale</b>, and it matches how we hear. Each doubling of pitch is an <b>octave</b>, the same
+          distance along the axis wherever it is, just as every octave sounds the same size.
+      - title: Loudness in decibels
+        text: >
+          Up the side, level is in <b>decibels</b>: 20 × log<sub>10</sub>(out ÷ in). 0 dB means unchanged. −6 dB is
+          half the voltage, −20 dB a tenth, −40 dB a hundredth. Decibels turn multiplying into adding, which is
+          why gains in a chain simply add up.
+    predict:
+      ask: >
+        The curve shows {gain(10000)|db} at 10 kHz. What fraction of the voltage gets through there?
+        (Fraction = 10 ^ (dB ÷ 20). A percentage is fine.)
+      answer: 10 ^ (gain(10000) / 20)
+      unit: pct
+      check: ratio(10000)
+      agree: 0.01
+      explain: >
+        {answer|pct}. Reading decibels back into plain fractions gets quick with practice: every −20 dB is
+        another factor of ten.
+
+  - id: corner
+    nav: Corner
+    title: Where a filter starts
+    parts: [R1, C1]
+    controls: [R1, C1]
+    set: { R1: 10k, C1: 10n }
+    compare: { labels: [Your setting, Straight through], bypass: true }
+    lead: >
+      A treble cut doesn't switch on at one pitch. It eases in. Engineers mark where it has reached −3 dB,
+      about 71% of the voltage, and call that the <b>corner frequency</b>.
+    now: The corner is at {corner()|hz}.
+    try: Make the resistor or the capacitor bigger and watch the corner slide left. Listen to the riff get darker.
+    engineer:
+      - title: One formula for every RC filter
+        text: >
+          For a resistor and a capacitor, the corner is f = 1 ÷ (2π × R × C). It's the pitch where the capacitor's
+          opposition to current, its <b>reactance</b>, equals the resistance. Below it the resistor wins; above it
+          the capacitor does.
+    predict:
+      ask: With R1 at {R1|ohms} and C1 at {C1|farads}, where's the corner?
+      answer: 1 / (2 * pi * R1 * C1)
+      unit: hz
+      check: corner()
+      agree: 0.05
+      explain: The formula gives {answer|hz}, and the simulated filter is 3 dB down at {check|hz}.
+
+  - id: slope
+    nav: Slope
+    title: How steeply it cuts
+    parts: [R1, C1]
+    set: { R1: 10k, C1: 100n }
+    lead: >
+      Well past the corner, the curve settles into a straight line on these axes. Its steepness tells you how
+      hard the filter cuts.
+    now: >
+      Here the corner is at {corner()|hz}. From 4 kHz to 8 kHz the curve falls {gain(4000) - gain(8000)|dbabs},
+      and from 8 kHz to 16 kHz another {gain(8000) - gain(16000)|dbabs}.
+    engineer:
+      - title: Six decibels per octave
+        text: >
+          Far above the corner, each doubling of pitch halves the capacitor's reactance, so half as much voltage gets
+          through. Half the voltage is about −6 dB, so a single resistor and capacitor cut at <b>6 dB per octave</b>,
+          or 20 dB per decade. Engineers call it a <b>first-order</b> filter.
+    predict:
+      ask: How many dB lower should 16 kHz be than 8 kHz? (Half the voltage, in decibels.)
+      answer: 20 * log10(2)
+      unit: db
+      check: gain(8000) - gain(16000)
+      agree: 0.05
+      explain: Halving is {answer|dbabs}, and the simulation falls {check|dbabs} over that octave.
+
+  - id: twostage
+    nav: Two stages
+    title: Twice as steep
+    parts: [R1, C1, R3, C3]
+    controls: [STAGES]
+    set: { R1: 10k, C1: 100n, R3: 10k, C3: 100n }
+    compare: { labels: [Your setting, One stage], settings: { R3: 1, C3: 1p } }
+    lead: >
+      Put a second resistor and capacitor after the first, and well past the corners each stage cuts on its own.
+      Their cuts add up.
+    now: From 8 kHz to 16 kHz the curve falls {gain(8000) - gain(16000)|dbabs}.
+    try: Switch between one and two stages and compare the slopes on the curve.
+    engineer:
+      - title: Order and slope
+        text: >
+          Two stages make a <b>second-order</b> filter: 12 dB per octave. The pickup and cable in lessons 1 and 2 were
+          second-order too, which is why their treble fell away so fast above the peak. The second stage also loads
+          the first a little, so the corners don't sit exactly where each one's formula says.
+    predict:
+      ask: With two stages, how many dB lower should 16 kHz be than 8 kHz?
+      answer: 2 * 20 * log10(2)
+      unit: db
+      check: gain(8000) - gain(16000)
+      agree: 0.05
+      explain: Two halvings make {answer|dbabs}, and the simulation falls {check|dbabs}.
+
+  - id: highpass
+    nav: Bass cut
+    title: The mirror image
+    parts: [C2, R2]
+    controls: [C2]
+    set: { R1: 10k, C1: 1n, R3: 1, C3: 1p, C2: 1n }
+    compare: { labels: [Your setting, No bass cut], settings: { C2: 10u } }
+    lead: >
+      Swap the places of the resistor and capacitor, with the capacitor in the signal's path and the resistor to
+      ground, and you get a bass cut. Same corner formula, same 6 dB per octave, mirrored.
+    now: The bass cut's corner is at {bass()|hz}.
+    try: Make C2 smaller and listen to the low strings thin out.
+    engineer:
+      - title: Every coupling capacitor is one
+        text: >
+          Every input and output capacitor in every pedal is a bass cut like this, with whatever comes next acting as
+          the resistor. Designers make sure its corner sits well below the lowest note, around 82 Hz on a guitar, unless
+          they want to thin the sound on purpose.
+    predict:
+      ask: With C2 at {C2|farads} and R2 at {R2|ohms}, where does the bass cut start?
+      answer: 1 / (2 * pi * R2 * C2)
+      unit: hz
+      check: bass()
+      agree: 0.05
+      explain: The formula gives {answer|hz}, and the simulated filter is 3 dB down at {check|hz}.
+
+  - id: design
+    nav: Design
+    title: Shape a band
+    free: true
+    controls: [R1, C1, STAGES, C2]
+    compare: { labels: [Your filter, Straight through], bypass: true }
+    lead: >
+      With a bass cut and a treble cut together you can keep any band of pitches you like. Many pedals do exactly
+      this before or after their clipping.
+    now: The bass cut starts around {bass()|hz} and the treble cut around {corner()|hz}.
+    try: Make a band from about 300 Hz to 3 kHz, the range of an old telephone, and listen to the riff.
+
+drawing:
+  size: [640, 260]
+  wires:
+    - [60, 170, 60, 120, 100, 120]
+    - [180, 120, 260, 120]
+    - [340, 120, 420, 120]
+    - [480, 120, 590, 120]
+  dots: [[220, 120], [380, 120], [540, 120]]
+  grounds: [[60, 230], [220, 200], [380, 200], [540, 220]]
+  text: [[596, 125, "Out", start]]
+  parts:
+    IN: { from: [60, 170], to: [60, 230], short: Guitar, label: [28, 0, start] }
+    R1: { from: [100, 120], to: [180, 120], short: R1 }
+    C1: { from: [220, 120], to: [220, 200], short: C1 }
+    R3: { from: [260, 120], to: [340, 120], short: R3 }
+    C3: { from: [380, 120], to: [380, 200], short: C3 }
+    C2: { from: [420, 120], to: [480, 120], short: C2 }
+    R2: { from: [540, 120], to: [540, 220], short: R2 }

@@ -9,8 +9,7 @@ lessons:
     kind: analysis
   - lesson: clean-boost
     kind: circuit
-  - title: Reading a frequency curve
-    summary: Corner frequencies, decibels, and the plots engineers use.
+  - lesson: filters
     kind: analysis
   - lesson: fuzz
     kind: circuit
