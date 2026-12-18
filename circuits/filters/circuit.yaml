@@ -1,0 +1,67 @@
+title: A filter lab
+about: >
+  The simplest filters there are, built from resistors and capacitors: a treble cut, an optional
+  second treble cut after it, and a bass cut. Every tone control in every pedal is made of these.
+
+parts:
+  IN:
+    kind: input
+    pins: [in, gnd]
+    name: Your guitar
+    why: The signal going in. The curve shows how much of each pitch comes out the other end.
+
+  R1:
+    kind: resistor
+    value: 10k
+    pins: [in, a]
+    name: Treble-cut resistor
+    why: With C1, sets where the treble cut starts. Bigger resistance, lower corner.
+    group: lowpass
+
+  C1:
+    kind: capacitor
+    value: 10n
+    pins: [a, gnd]
+    name: Treble-cut capacitor
+    why: Treble passes through a capacitor easily, so this drains it to ground. Bigger capacitor, lower corner.
+    group: lowpass
+
+  R3:
+    kind: resistor
+    value: 1
+    pins: [a, b]
+    name: Second-stage resistor
+    why: >
+      For a second treble cut after the first. At 1 ohm, as it starts, it's effectively a wire and the
+      second stage does nothing.
+    group: second
+
+  C3:
+    kind: capacitor
+    value: 1p
+    pins: [b, gnd]
+    name: Second-stage capacitor
+    why: The second treble cut's drain. At 1 pF, as it starts, it's too small to matter.
+    group: second
+
+  C2:
+    kind: capacitor
+    value: 10u
+    pins: [b, out]
+    name: Bass-cut capacitor
+    why: >
+      Low notes struggle to get through a capacitor in their way, so this cuts bass. At 10 µF, as it
+      starts, it only blocks pitches far below anything a guitar plays.
+    group: highpass
+
+  R2:
+    kind: resistor
+    value: 1M
+    pins: [out, gnd]
+    name: Bass-cut resistor
+    why: >
+      With C2, sets where the bass cut starts. It's also what the next thing in the chain looks like,
+      here a million ohms, like an amp's input, so it barely loads the treble cut before it.
+    group: highpass
+
+output: out
