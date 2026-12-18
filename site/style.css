@@ -89,3 +89,27 @@ a.button.go{background:var(--hot);border-color:var(--hot);color:#33060d;font-wei
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px!important}
 .soon{color:var(--soft);font-size:15px}
 .tick{font-size:13px;color:var(--soft);border:1px solid var(--line);border-radius:20px;padding:2px 10px}.tick.on{color:#33060d;background:var(--hot);border-color:var(--hot)}
+/* the front page */
+.splash main{display:block;max-width:1100px}
+.splash footer{max-width:1100px}
+.splash .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 20px;max-width:1100px}
+.splash .top nav{display:flex;gap:18px}.splash .top nav a{color:var(--soft)}
+.hero{padding:clamp(28px,7vw,72px) 0 clamp(18px,4vw,36px);max-width:760px}
+.hero h1{font-size:clamp(38px,7vw,72px);line-height:1;margin:0 0 18px;font-weight:800;font-stretch:88%;color:#fff}
+.hero .lead{font-size:clamp(18px,2vw,21px);color:var(--soft);margin:0 0 22px}
+.splash .actions{display:flex;flex-wrap:wrap;gap:10px;margin:0}
+.demo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;padding:clamp(16px,3vw,28px);align-items:start}
+.demo h2,.depths h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:2px 0 10px;font-weight:800}
+.demo figure{background:var(--bg);margin:0 0 12px}
+.demo #player{margin:14px 0 6px}
+.demo #curve{height:auto}
+.key{font-size:15px}.now-key{color:var(--hot)}.old-key{color:var(--old)}
+.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:28px 0}
+.ideas .box{margin:0;display:flex;flex-direction:column}
+.ideas h2{font-size:21px;line-height:1.2;margin:0 0 8px}
+.ideas p{margin:0 0 10px}.ideas p:last-child{margin-top:auto}
+.splash main a:not(.button){color:var(--hot)}
+.depths{padding:clamp(16px,3vw,28px);margin-bottom:28px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 28px}
+.two .tag{margin:0}.two p{margin:0 0 10px}
+@media(max-width:860px){.demo{grid-template-columns:minmax(0,1fr)}.demo #player{position:static;background:none;padding:0}}

@@ -68,7 +68,7 @@ def page(browser, site):
     problems = []
     page.on("pageerror", lambda e: problems.append(str(e)))
     page.add_init_script(LISTEN)
-    page.goto(site, wait_until="domcontentloaded")
+    page.goto(site + "overdrive.html", wait_until="domcontentloaded")
     yield page
     page.close()
     assert not problems, problems
@@ -116,7 +116,7 @@ def test_phone(browser, site):
     page = phone.new_page()
     page.add_init_script(LISTEN)
     page.add_init_script("Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } })")
-    page.goto(site, wait_until="domcontentloaded")
+    page.goto(site + "overdrive.html", wait_until="domcontentloaded")
     page.tap("#play")
     hear(page, "Signal, on a phone")
     assert page.evaluate("navigator.audioSession.type") == "playback"
@@ -209,3 +209,23 @@ def test_course_map_remembers_what_you_finished(page, site):
     page.wait_for_selector(".stop")
     assert page.locator(".stop").first.locator(".tick.on").count() == 1
     assert page.locator("a.go", has_text="Go again").count() == 1
+
+
+def test_front_page_tone_knob_plays_and_links_work(page, site):
+    """The splash page's live tone knob makes sound at both ends, and every link on the page resolves."""
+    errors = []
+    page.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errors.append(m.text))
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("response", lambda r: r.status >= 400 and not r.url.endswith("favicon.ico") and errors.append(f"{r.status} {r.url}"))
+    page.goto(site, wait_until="domcontentloaded")
+    page.wait_for_function("document.querySelector('#now').textContent.includes('sparkle')")
+    page.click("#play")
+    hear(page, "front page, tone on 10")
+    page.fill("#tone", "0")
+    page.dispatch_event("#tone", "input")
+    assert "woman tone" in page.inner_text("#now")
+    hear(page, "front page, tone on 0")
+    for href in set(page.eval_on_selector_all("a[href]", "as => as.map(a => a.getAttribute('href'))")):
+        if not href.startswith("http"):
+            assert page.request.get(site + href.split("?")[0]).ok, href
+    assert not errors, errors[:3]

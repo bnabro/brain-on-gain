@@ -1,6 +1,7 @@
 """Write the finished site to dist/.
 
-index.html is the guided builder, which solves the circuit in the browser.
+index.html is the front page, with a live tone knob (circuits/tone-knob).
+overdrive.html is the guided builder, which solves the circuit in the browser.
 tone.html opens up the tone knob, solving circuits/ts-tone/circuit.yaml in the browser.
 quick.html is the original comparison page, rendered here with ngspice."""
 import hashlib
@@ -21,7 +22,7 @@ from engine.sim import CIRCUITS, ROOT, WORK
 CIRCUIT, RIFFS = "tube-screamer", ["lead", "chords"]
 SCOPE = dict(riff="lead", start=.9745, seconds=.014)
 DIST = ROOT / "dist"
-PAGES = ["tube-screamer", "ts-tone"]  # circuits the browser solves from their circuit.yaml
+PAGES = ["tube-screamer", "ts-tone", "tone-knob"]  # circuits the browser solves from their circuit.yaml
 VOLT = 16384        # the clipped riffs are stored as 16-bit numbers with this many per volt
 
 
@@ -69,7 +70,7 @@ def guided(dist):
         (dist / "lessons" / f"{path.parent.name}.json").write_text(json.dumps(lessons.for_browser(path.parent.name), ensure_ascii=False))
     (dist / "lessons" / "course.json").write_text(json.dumps(lessons.course(), ensure_ascii=False))
     stamp = (("{{COMMIT}}", version()), ("{{BUILT}}", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")))
-    for page in ("index.html", "tone.html", "learn.html", "course.html"):
+    for page in ("index.html", "overdrive.html", "tone.html", "learn.html", "course.html"):
         text = (dist / page).read_text()
         for mark, value in stamp:
             assert mark in text

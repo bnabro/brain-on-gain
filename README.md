@@ -4,8 +4,10 @@
 
 [![Swapping the diodes for LEDs makes the clipped wave taller](docs/site.png)](https://brainongain.com)
 
-Build a guitar overdrive pedal one part at a time, hear what each part does to a
-real riff, and learn why. Written for people who have never seen a schematic.
+Learn how guitar pedals work by hearing real circuits. Turn a part's knob, hear a
+real riff change, and see why. A course of guitar circuits at two depths: Player,
+in plain words, and Engineer, where you work out the numbers and the simulator
+checks them. Written for people who have never seen a schematic.
 
 The browser solves the circuit itself, so any part value works. Automated tests
 hold that solver to ngspice, a standard circuit simulator. The original
@@ -16,7 +18,7 @@ pre-rendered comparison page is still there at `/quick.html`.
 | `circuits/` | One folder per circuit, with its lesson (`lesson.yaml`) if it has one. The course plan is `course.yaml`. New circuits are a `circuit.yaml` (see below). The original overdrive is still `stage.cir` and `lesson.json`, with models in `parts.lib` |
 | `engine/` | Reads circuit files, runs ngspice, matches loudness |
 | `samples/` | Dry guitar recordings and their credits |
-| `site/` | The circuit solver (`circuit.js`) and sound handling (`sound.js`) shared by every page. Lessons run on `learn.html` (`learn.js`, with formulas in `lessonkit.js`); the map is `course.html`. The guided builder: what it says (`lesson.js`), how its settings map onto the circuit file (`pedal.js`), and the interface (`app.js`, sound in `worker.js`). `tone.html` opens up the tone knob. `quick.html` is the original page |
+| `site/` | The circuit solver (`circuit.js`) and sound handling (`sound.js`) shared by every page. The front page is `index.html`, with a live tone knob (`splash.js`, solving `circuits/tone-knob`). Lessons run on `learn.html` (`learn.js`, with formulas in `lessonkit.js`); the map is `course.html`. The guided builder, `overdrive.html`: what it says (`lesson.js`), how its settings map onto the circuit file (`pedal.js`), and the interface (`app.js`, sound in `worker.js`). `tone.html` opens up the tone knob. `quick.html` is the original page |
 | `tests/` | The quality gate, and the reference sound it compares against |
 | `infra/` | Terraform: private S3 bucket, CloudFront, GitHub deploy role |
 | `dist/` | The finished site. Generated, never committed |
@@ -97,7 +99,12 @@ Numbers are never typed in. Anything in `{braces}` is worked out from the circui
 The formulas can use part names and `sqrt`, `pi`, `par()` (resistors side by side), `share()`,
 `below()` and `above()` (a knob's track), plus measurements of the circuit: `gain(f)` and `ratio(f)`
 (optionally at a named point, like `ratio(1000, "c")`), `dc("c")` (a point's voltage at rest),
-`change(f)`, `swing()`, `peak()`, `peakgain()`, `corner()` and `bass()`. See `site/lessonkit.js`.
+`change(f)`, `swing()`, `peak()`, `peakgain()`, `corner()` and `bass()`. `corner("x")` measures only the
+part of the circuit after point x, and `corner("x", "y")` the part between x and y. See `site/lessonkit.js`.
+
+A step (or a whole lesson) with `tone: 200`, or `tone: [200, 300]` for two notes, sends a steady tone
+through the circuit and shows the wave and its harmonics instead of a frequency curve. Its formulas can
+use `harmonic(n)`, `amp(n)`, `top()`, `level(f)` and `undertone()` (lessons 8 to 10 use them).
 
 Settings can also swap a part's model, like `Q1.model: silicon-npn`, and a control with
 `choices:` gives buttons that set several things at once (the fuzz lesson's germanium/silicon switch).
