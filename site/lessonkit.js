@@ -118,8 +118,8 @@
       // the loudest pitch, and how loud; peak("compare") and peakgain("compare") for the comparison
       peak: (which) => { const g = sweep(which === "compare" ? compare : settings); let k = 0; for (let j = 1; j < g.length; j++) if (g[j] > g[k]) k = j; return SWEEP[k]; },
       peakgain: (which) => 20 * Math.log10(Math.max(...sweep(which === "compare" ? compare : settings))),
-      bass: () => { // where the bass has fallen 3 dB below the level at 1 kHz
-        const g = sweep(), ref = at(settings, 1000) / Math.SQRT2;
+      bass: (node) => { // where the bass has fallen 3 dB below the level at 1 kHz; bass("x") at point x instead of the output
+        const g = node ? (curve["at" + node + JSON.stringify(settings)] ??= C.response(doc, settings, SWEEP, node)) : sweep(), ref = at(settings, 1000, node) / Math.SQRT2;
         for (let j = 0; j < SWEEP.length - 1; j++) if (g[j + 1] >= ref && SWEEP[j + 1] <= 1000) {
           const t = (ref - g[j]) / (g[j + 1] - g[j]); return SWEEP[j] * Math.pow(SWEEP[j + 1] / SWEEP[j], t);
         }
@@ -133,9 +133,11 @@
       top: (which) => tonal(which).top - tonal(which).mean,
       level: (f, which) => { const s = tonal(which); return s.amps[Math.round(f / s.base)] / Math.max(...s.amps); }, // a pitch against the loudest
       undertone: (which) => { const s = tonal(which), big = Math.max(...s.amps); return s.amps.findIndex((a) => a >= big / 100) * s.base; },
-      corner: (from) => { // where the treble has fallen 3 dB below the level at 100 Hz; corner("x") for the part after point x
-        const g = from ? (curve["from" + from + JSON.stringify(settings)] ??= ((o, i) => o.map((v, j) => v / i[j]))(sweep(), C.response(doc, settings, SWEEP, from))) : sweep();
-        const ref = (from ? at(settings, 100) / at(settings, 100, from) : at(settings, 100)) / Math.SQRT2;
+      // where the treble has fallen 3 dB below the level at 100 Hz; corner("x") for the part after point x,
+      // corner("x", "y") for the part between points x and y
+      corner: (from, to) => {
+        const g = from ? (curve["from" + from + to + JSON.stringify(settings)] ??= ((o, i) => o.map((v, j) => v / i[j]))(to ? C.response(doc, settings, SWEEP, to) : sweep(), C.response(doc, settings, SWEEP, from))) : sweep();
+        const ref = (from ? at(settings, 100, to) / at(settings, 100, from) : at(settings, 100)) / Math.SQRT2;
         for (let j = SWEEP.length - 1; j > 0; j--) if (g[j - 1] >= ref && SWEEP[j - 1] >= 100) {
           const t = (g[j - 1] - ref) / (g[j - 1] - g[j]); return SWEEP[j - 1] * Math.pow(SWEEP[j] / SWEEP[j - 1], t);
         }

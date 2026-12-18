@@ -1,0 +1,236 @@
+# Lesson 7. Steps are shown at both depths unless they say `depth: engineer`.
+# `engineer:` sections and `predict:` questions only appear at the Engineer depth.
+# The same circuit drives the front page (index.html) and the tone page (tone.html).
+# Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
+
+id: tube-screamer
+number: 7
+title: The Tube Screamer style overdrive
+summary: Op amps, soft clipping in the feedback loop, and the famous mid hump.
+listen: dry
+input_volts: 0.3
+
+controls:
+  DRIVE: { min: 0, max: 1, show: knob, low: "0", high: "10" }
+  TONE: { min: 0, max: 1, show: knob, low: Dark, high: Bright }
+  DIODES:
+    label: Clipping diodes
+    choices:
+      - [Silicon (stock), { D1.model: 1N914, D2.model: 1N914 }]
+      - [Red LEDs, { D1.model: red-led, D2.model: red-led }]
+      - [Germanium, { D1.model: germanium, D2.model: germanium }]
+
+curve: { min: -20, max: 50 }
+
+steps:
+  - id: ts
+    nav: The pedal
+    title: An overdrive in two halves
+    parts: [U1, U2]
+    set: { DRIVE: 0.5, TONE: 0.5 }
+    compare: { labels: [Through the pedal, Your guitar straight in], bypass: true }
+    lead: >
+      The Tube Screamer style overdrive has two halves, each built around an op amp. The first boosts the guitar and
+      rounds off its peaks with two diodes. The second is a tone control. Together they make the most imitated overdrive
+      there is.
+    now: With Drive on {DRIVE|knob}, the pedal's loudest pitch is around {peak()|hz}.
+    try: Play the riff, then switch to your guitar straight in. Listen for the extra push in the middle of the range.
+    after:
+      - title: Why it's everywhere
+        text: >
+          Players use it two ways: on its own for a warm crunch, or with the Drive low and the Level high, to push an amp
+          that's already breaking up. Either way it tightens the bass and pushes the mids, which helps a guitar cut through a band.
+    engineer:
+      - title: The same recipe, gentler
+        text: >
+          Gain, clipping, filter, like the RAT in lesson 9, but arranged differently: the clipping happens inside the first op
+          amp's feedback loop instead of after it, and the filtering is split between that loop and a separate tone stage.
+
+  - id: boost
+    nav: Boost
+    title: The Drive knob
+    parts: [RF, DRIVE, RG]
+    controls: [DRIVE]
+    set: { DRIVE: 0.5 }
+    compare: { labels: [Your setting, Drive on 0], settings: { DRIVE: 0 } }
+    lead: >
+      The first op amp copies its plus input to its minus input, and the Drive knob decides how hard it has to push to do it.
+      More Drive, more resistance in the feedback, more boost.
+    now: On {DRIVE|knob}, the first op amp boosts 2 kHz by {gain(2000, "o1")|db}.
+    try: Sweep the Drive and watch the middle of the curve rise while the far left barely moves.
+    engineer:
+      - title: Non-inverting gain
+        text: >
+          Gain = 1 + R<sub>feedback</sub> ÷ R<sub>ground</sub>. The feedback is {RF|ohms} plus whatever the Drive knob adds, up
+          to {DRIVE.track|ohms}; the ground leg is {RG|ohms}. That's 12× to about 120×. In the very top, the {CF|farads} capacitor
+          across the feedback lets treble skip the boost.
+    predict:
+      set: { DRIVE: 0 }
+      ask: >
+        With Drive on 0, the feedback is just {RF|ohms} and the ground leg {RG|ohms}. How many times does the first op amp
+        boost the upper mids?
+      answer: 1 + (RF + below("DRIVE")) / RG
+      unit: times
+      check: ratio(5000, "o1")
+      agree: 0.05
+      explain: >
+        1 + {RF|ohms} ÷ {RG|ohms} is {answer|times}. The simulated op amp boosts 5 kHz by {check|times}; the bass capacitor and
+        the feedback capacitor each take a little.
+
+  - id: hump
+    nav: Mid hump
+    title: The famous mid hump
+    parts: [RG, CG, R7, C5]
+    set: { DRIVE: 0.5, TONE: 0.5 }
+    lead: >
+      A Tube Screamer cuts bass before it boosts and cuts treble after. What's left is a bump in the middle: the mid hump.
+      It's why the pedal sounds focused rather than fat, and why it tightens up a loose amp.
+    now: The loudest pitch is around {peak()|hz}. 100 Hz comes out {gain(100)|db} and 5 kHz {gain(5000)|db}.
+    after:
+      - title: Why the bass is cut
+        text: >
+          The capacitor under the first op amp lets only middle and high notes get the full boost. Low notes get little, so
+          the low strings stay tight when you dig in, instead of turning to mush.
+    engineer:
+      - title: Two corners
+        text: >
+          The ground leg's {RG|ohms} and {CG|farads} make a bass cut with its corner at 1 ÷ (2π × R × C). After the clipping, the
+          tone stage's {R7|ohms} and {C5|farads} make a treble cut with almost the same corner. A bass cut and a treble cut
+          meeting near the same pitch make a hump.
+    predict:
+      ask: >
+        A hump made by a bass cut and a treble cut peaks at roughly the geometric mean of their corners, √(f<sub>1</sub> ×
+        f<sub>2</sub>). With the bass cut from {RG|ohms} and {CG|farads}, and the treble cut from {R7|ohms} and {C5|farads},
+        where does the hump peak?
+      answer: sqrt(1 / (2 * pi * RG * CG) * 1 / (2 * pi * R7 * C5))
+      unit: hz
+      check: peak()
+      agree: 0.12
+      explain: >
+        Both corners are about 720 Hz, so the textbook says {answer|hz}. The simulated hump peaks at {check|hz}, a little
+        higher. The gain stage never cuts the bass below the guitar's own level, because its gain is 1 + something and can't
+        drop under 1. That flattens the hump's low side and tips its peak upward.
+
+  - id: clip
+    nav: Soft clipping
+    title: Diodes in the feedback loop
+    parts: [D1, D2]
+    controls: [DIODES, DRIVE]
+    tone: 200
+    set: { DRIVE: 0.5, TONE: 0.5, D1.model: 1N914, D2.model: 1N914 }
+    compare: { labels: [Your setting, Drive on 0], settings: { DRIVE: 0 } }
+    lead: >
+      The two diodes sit across the Drive knob, inside the op amp's feedback. When the output swings past about half a volt,
+      they open and the gain collapses, so the peaks get rounded off. Compared with the RAT's diodes to ground, the clipping is
+      gentle.
+    now: A steady 200 Hz note comes out with its 3rd harmonic {db(harmonic(3))|db} below the note.
+    try: Try LEDs and germanium, and sweep the Drive. Compare the wave's shape with the RAT's flat-topped square in lesson 9.
+    after:
+      - title: Diode swaps
+        text: >
+          Swapping the clipping diodes is the classic Tube Screamer mod. LEDs clip later, so the pedal gets louder and more open.
+          Germanium clips sooner and softer.
+    engineer:
+      - title: Why feedback clipping is soft
+        text: >
+          The gain is 1 + R<sub>feedback</sub> ÷ R<sub>ground</sub>. Once the diodes open, the feedback part collapses, but the "1"
+          is still there. So the output is always the guitar itself plus at most about half a volt of boosted signal. The dry signal
+          rides through clean, and the clipped part sits on top of it, which keeps notes clear even when they're driven hard.
+
+  - id: tone
+    nav: Tone
+    title: The tone stage
+    parts: [R7, C5, TONE, R9, C6, U2]
+    controls: [TONE]
+    set: { DRIVE: 0.5, TONE: 0.5, D1.model: 1N914, D2.model: 1N914 }
+    compare: { labels: [Your setting, Tone on 0], settings: { TONE: 0 } }
+    lead: >
+      After the clipping, a fixed filter turns the treble down, and the Tone knob decides how much of it the second op amp puts
+      back.
+    now: On {TONE|knob}, the tone stage passes 5 kHz at {gain(5000) - gain(5000, "o1")|db} compared with its input.
+    try: Sweep the Tone knob from dark to bright and listen to the fizz come and go.
+    engineer:
+      - title: Going deeper
+        text: >
+          The knob slides a treble drain, {R9|ohms} and {C6|farads}, from the op amp's plus input (darker) to its minus input
+          (brighter). There's a whole page on how that works: <a href="tone.html">Inside its tone knob</a>.
+    predict:
+      ask: >
+        The fixed filter is {R7|ohms} feeding {C5|farads} to ground. But the {R8|ohms} bias resistor also connects to the
+        capacitor's top, so the capacitor sees {R7|ohms} and {R8|ohms} in parallel. With the Tone knob in the middle, where's
+        the corner?
+      answer: 1 / (2 * pi * par(R7, R8) * C5)
+      unit: hz
+      check: corner("o1", "a")
+      agree: 0.05
+      explain: >
+        {par(R7, R8)|ohms} and {C5|farads} give {answer|hz}. The simulated filter, from the first op amp's output to the second's
+        input, is 3 dB down at {check|hz}. With R7 alone you'd say {1 / (2 * pi * R7 * C5)|hz}, the figure usually quoted.
+
+  - id: design
+    nav: Design
+    title: Set it your way
+    free: true
+    controls: [DRIVE, TONE, DIODES]
+    compare: { labels: [Your setting, Stock], stock: true }
+    lead: Crunch on its own, or a mid-heavy push for an amp that's already breaking up.
+    now: The pedal boosts its loudest pitch, around {peak()|hz}, by {peakgain()|db}.
+    try: Find a setting that adds mids without much extra grit, the way players use it to push an amp.
+
+drawing:
+  size: [1010, 480]
+  wires:
+    - [40, 190, 40, 160, 70, 160]
+    - [120, 160, 280, 160]
+    - [280, 200, 250, 200, 250, 400]
+    - [250, 200, 170, 200]
+    - [250, 240, 270, 240]
+    - [320, 240, 330, 240]
+    - [400, 240, 420, 240]
+    - [250, 300, 315, 300]
+    - [355, 300, 420, 300]
+    - [250, 350, 315, 350]
+    - [355, 350, 420, 350]
+    - [250, 400, 315, 400]
+    - [355, 400, 420, 400]
+    - [385, 180, 440, 180]
+    - [420, 180, 420, 400]
+    - [500, 180, 640, 180]
+    - [600, 180, 600, 320]
+    - [640, 220, 625, 220, 625, 260, 730, 260]
+    - [720, 320, 720, 260]
+    - [745, 200, 840, 200]
+    - [790, 200, 790, 260]
+    - [890, 200, 940, 200, 940, 220]
+    - [940, 200, 970, 200]
+  dots: [[150, 160], [250, 200], [250, 240], [250, 300], [250, 350], [420, 180], [420, 240], [420, 300], [420, 350], [530, 180], [570, 180], [600, 180], [720, 260], [790, 200], [940, 200]]
+  grounds: [[40, 250], [530, 250], [660, 460], [940, 290], [840, 100], [920, 100]]
+  text:
+    - [150, 88, "4.5 V", middle]
+    - [170, 338, "4.5 V", middle]
+    - [570, 108, "4.5 V", middle]
+    - [976, 205, "Out", start]
+  parts:
+    BAT: { from: [840, 40], to: [840, 100], short: 9 V, label: [26, 0, start] }
+    BIAS: { from: [920, 40], to: [920, 100], short: 4.5 V, label: [26, 0, start] }
+    IN: { from: [40, 190], to: [40, 250], short: Guitar, label: [24, 0, start] }
+    CIN: { from: [70, 160], to: [120, 160], short: In }
+    RB: { from: [150, 160], to: [150, 100], short: RB, label: [14, 0, start] }
+    U1: { at: [330, 180], short: Clipping op amp, flip: true }
+    RG: { from: [170, 200], to: [170, 260], short: RG, label: [-14, 0, end] }
+    CG: { from: [170, 260], to: [170, 320], short: CG, label: [-14, 0, end] }
+    RF: { from: [270, 240], to: [320, 240], short: RF, label: [0, 28, middle] }
+    DRIVE: { from: [400, 240], to: [330, 240], short: Drive, label: [0, 28, middle], wiper: { side: up, reach: 222, then: [[325, 222], [325, 240]] } }
+    CF: { from: [355, 300], to: [315, 300], short: CF, label: [95, 0, start] }
+    D1: { from: [355, 350], to: [315, 350], short: D1, label: [95, 0, start] }
+    D2: { from: [315, 400], to: [355, 400], short: D2, label: [95, 0, start] }
+    R7: { from: [440, 180], to: [500, 180], short: R7 }
+    C5: { from: [530, 180], to: [530, 250], short: C5, label: [-14, 0, end] }
+    R8: { from: [570, 180], to: [570, 120], short: R8, label: [-12, 0, end] }
+    TONE: { from: [600, 320], to: [720, 320], short: Tone, label: [0, -26, middle], wiper: { side: down, reach: 350, then: [[660, 350]] } }
+    R9: { from: [660, 350], to: [660, 400], short: R9, label: [14, 0, start] }
+    C6: { from: [660, 400], to: [660, 460], short: C6, label: [14, 0, start] }
+    U2: { at: [690, 200], short: Tone op amp, flip: true }
+    R11: { from: [790, 260], to: [730, 260], short: R11, label: [0, 26, middle] }
+    C7: { from: [840, 200], to: [890, 200], short: Out }
+    RV: { from: [940, 220], to: [940, 290], short: Level, label: [14, 0, start] }
