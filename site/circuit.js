@@ -1,6 +1,6 @@
 /* Solves any circuit described by a circuit.yaml file (sent here as JSON by build.py).
    Parts: resistors, capacitors, inductors (coils), knobs (pots), batteries, fixed sources, one input,
-   op amps, diodes and transistors (NPN and PNP).
+   op amps, diodes, transistors (NPN and PNP), and tubes (triodes and pentodes).
    Settings: a part's id sets its value, or a knob's position from 0 to 1. "<knob>.track" sets a knob's track.
 
    This is nodal analysis, the same method ngspice uses: one equation per point in the circuit,
@@ -12,10 +12,14 @@
   const GROUND = "gnd", SMALLEST_OHMS = 1, VT = 0.025865, GMIN = 1e-12;
   const RAIL_DIODE = { is: 1e-12, n: 0.5, rs: 1, cjo: 0 }; // how sharply an op amp's output stops at its limit
 
-  // Each law writes the current at voltage v, and how fast it changes, into cur[k] and slope[k].
+  /* Each nonlinear part's law reads its controlling voltages v[at], v[at + 1], ... and writes its
+     current into cur[k], and how fast the current changes with each voltage into slope[at + i].
+     Most parts (a diode, each junction of a transistor) have one controlling voltage; a tube has
+     two or three. `one` turns a law of a single voltage x into that form. */
+  const one = (f) => (v, at, cur, slope, k) => f(v[at], cur, slope, k, at);
   const diodeLaw = (m) => { // a diode junction
     const a = 1 / (m.n * VT), is = m.is;
-    return (v, cur, slope, k) => { const e = Math.exp(Math.min(v * a, 80)); cur[k] = is * (e - 1) + GMIN * v; slope[k] = is * a * e + GMIN; };
+    return (v, cur, slope, k, s) => { const e = Math.exp(Math.min(v * a, 80)); cur[k] = is * (e - 1) + GMIN * v; slope[s] = is * a * e + GMIN; };
   };
   /* How far a diode's voltage may move in one Newton step: the junction limiting ngspice uses.
      Past the knee, the current grows so fast that a full step would overflow, so the step is
@@ -31,22 +35,62 @@
     };
   };
   const stepLimit = (next, was) => was + Math.max(-0.5, Math.min(0.5, next - was));
+  const limitTo = (most) => (next, was) => was + Math.max(-most, Math.min(most, next - was)); // a tube's voltages move at most this far per Newton step
+
+  /* Tubes: Norman Koren's equations, as in his SPICE listings ("Improved vacuum tube models for SPICE
+     simulations", Glass Audio, 1996). engine/circuit.py writes the same ones for ngspice.
+     softplus(z) = ln(1 + e^z), written so it never overflows; logistic(z) is its slope. */
+  const softplus = (z) => Math.max(z, 0) + Math.log1p(Math.exp(-Math.abs(z)));
+  const logistic = (z) => (z >= 0 ? 1 / (1 + Math.exp(-z)) : Math.exp(z) / (1 + Math.exp(z)));
+  // A triode's plate current from its grid and plate voltages (both from the cathode):
+  //   E1 = (Vpk / kp) ln(1 + exp(kp (1/mu + Vgk / sqrt(kvb + Vpk²))))    Ip = 2 E1^ex / kg1 when E1 > 0
+  const triodeLaw = (t) => (v, at, cur, slope, k) => {
+    const vg = v[at], vp = v[at + 1], q = Math.sqrt(t.kvb + vp * vp), z = t.kp * (1 / t.mu + vg / q);
+    const e1 = (vp / t.kp) * softplus(z);
+    if (!(e1 > 0)) { cur[k] = 0; slope[at] = 0; slope[at + 1] = 0; return; }
+    const sig = logistic(z), pw = Math.pow(e1, t.ex), di = (2 * t.ex * pw) / (e1 * t.kg1);
+    cur[k] = (2 * pw) / t.kg1;
+    slope[at] = di * ((vp * sig) / q);                                           // dIp/dVgk
+    slope[at + 1] = di * (softplus(z) / t.kp - (sig * vg * vp * vp) / (q * q * q)); // dIp/dVpk
+  };
+  // A pentode's plate current from its control grid, screen and plate voltages:
+  //   E1 = (Vg2k / kp) ln(1 + exp(kp (1/mu + Vg1k / Vg2k)))    Ip = 2 E1^ex / kg1 × atan(Vpk / kvb)
+  const pentodeLaw = (t) => (v, at, cur, slope, k) => {
+    const g1 = v[at], g2 = Math.max(v[at + 1], 1e-9), vp = v[at + 2], z = t.kp * (1 / t.mu + g1 / g2);
+    const e1 = (g2 / t.kp) * softplus(z);
+    if (!(e1 > 0) || !(v[at + 1] > 0)) { cur[k] = 0; slope[at] = 0; slope[at + 1] = 0; slope[at + 2] = 0; return; }
+    const sig = logistic(z), pw = Math.pow(e1, t.ex), a = Math.atan(vp / t.kvb), di = (2 * t.ex * pw) / (e1 * t.kg1);
+    cur[k] = ((2 * pw) / t.kg1) * a;
+    slope[at] = di * sig * a;                                         // dIp/dVg1k
+    slope[at + 1] = di * (softplus(z) / t.kp - (sig * g1) / g2) * a;  // dIp/dVg2k
+    slope[at + 2] = ((2 * pw) / t.kg1) * (t.kvb / (t.kvb * t.kvb + vp * vp)); // dIp/dVpk
+  };
+  // ...and its screen current: Ig2 = (Vg2k / mu + Vg1k)^ex / kg2 when that's positive.
+  const screenLaw = (t) => (v, at, cur, slope, k) => {
+    const u = v[at + 1] / t.mu + v[at];
+    if (!(u > 0)) { cur[k] = 0; slope[at] = 0; slope[at + 1] = 0; return; }
+    const pw = Math.pow(u, t.ex), d = (t.ex * pw) / (u * t.kg2);
+    cur[k] = pw / t.kg2; slope[at] = d; slope[at + 1] = d / t.mu;
+  };
+  const GRID_DIODE = { is: 1e-9, n: 1, cjo: 0 }; // grid current, once the grid goes positive: through rgi into this
   // The op amp's input stage: gm * v when small (solved as linear), leveling off at imax. This is the leveling-off part.
-  const slewLaw = (gm, imax) => (v, cur, slope, k) => { const t = Math.tanh((gm * v) / imax); cur[k] = imax * t - gm * v; slope[k] = -gm * t * t; };
+  const slewLaw = (gm, imax) => (v, cur, slope, k, s) => { const t = Math.tanh((gm * v) / imax); cur[k] = imax * t - gm * v; slope[s] = -gm * t * t; };
 
   // Break every part into the simplest pieces: resistors, capacitors, voltage sources, linear
-  // controlled currents (G), and nonlinear junctions (N). A junction's current law(v) depends on
-  // the voltage v between `p` and `m`, and each entry [from, to, scale] in `outs` carries
-  // scale × that current out of `from` and into `to`. A diode has one output; a transistor
-  // junction has two: a little to its base, the rest across to the other side.
+  // controlled currents (G), and nonlinear parts (N). A nonlinear part's current depends on the
+  // voltages across its `ins` (pairs of points [p, m]), and each entry [from, to, scale] in `outs`
+  // carries scale × that current out of `from` and into `to`. A diode has one input and one
+  // output; a transistor junction has two outputs: a little to its base, the rest across to the
+  // other side. A tube's plate current has two inputs (grid and plate), or three in a pentode.
   function pieces(doc, settings) {
     const v = (id) => (settings && id in settings ? settings[id] : doc.parts[id].kind === "pot" ? doc.parts[id].position : doc.parts[id].value);
     const R = [], C = [], L = [], V = [], G = [], N = [], rails = [];
+    const junction = (p, m, outs, law, limit, id) => N.push({ ins: [[p, m]], outs, law: one(law), limits: [limit], id });
     let input = null;
     const diode = (id, anode, cathode, m) => {
       let j = anode;
       if (m.rs > 0) { j = id + ".junction"; R.push([anode, j, m.rs]); }
-      N.push({ p: j, m: cathode, outs: [[j, cathode, 1]], law: diodeLaw(m), limit: diodeLimit(m), id });
+      junction(j, cathode, [[j, cathode, 1]], diodeLaw(m), diodeLimit(m), id);
       if (m.cjo > 0) C.push([j, cathode, m.cjo]);
     };
     for (const [id, p] of Object.entries(doc.parts)) {
@@ -69,11 +113,11 @@
         if (m.rb > 0) { base = id + ".base"; R.push([p.pins.base, base, m.rb]); }
         const law = diodeLaw(j), limit = diodeLimit(j), back = diodeLaw({ is: m.is, n: m.nr || 1 }), backLimit = diodeLimit({ is: m.is, n: m.nr || 1 });
         if (m.type === "pnp") { // the same, with every current reversed
-          N.push({ p: e, m: base, outs: [[e, base, 1 / m.bf], [e, c, 1]], law, limit, id: id + " forward" });
-          N.push({ p: c, m: base, outs: [[c, base, 1 / m.br], [c, e, 1]], law: back, limit: backLimit, id: id + " reverse" });
+          junction(e, base, [[e, base, 1 / m.bf], [e, c, 1]], law, limit, id + " forward");
+          junction(c, base, [[c, base, 1 / m.br], [c, e, 1]], back, backLimit, id + " reverse");
         } else {
-          N.push({ p: base, m: e, outs: [[base, e, 1 / m.bf], [c, e, 1]], law, limit, id: id + " forward" });
-          N.push({ p: base, m: c, outs: [[base, c, 1 / m.br], [e, c, 1]], law: back, limit: backLimit, id: id + " reverse" });
+          junction(base, e, [[base, e, 1 / m.bf], [c, e, 1]], law, limit, id + " forward");
+          junction(base, c, [[base, c, 1 / m.br], [e, c, 1]], back, backLimit, id + " reverse");
         }
         if (m.cje > 0) C.push([base, e, m.cje]);
         if (m.cjc > 0) C.push([base, c, m.cjc]);
@@ -82,7 +126,7 @@
         const m = p.model, pin = p.pins, x = id + ".x", hi = id + ".hi", lo = id + ".lo";
         R.push([pin.plus, pin.minus, m.rin]);
         G.push([GROUND, x, pin.plus, pin.minus, m.gm]); // input difference drives x...
-        N.push({ p: pin.plus, m: pin.minus, outs: [[GROUND, x, 1]], law: slewLaw(m.gm, m.imax), limit: stepLimit, id }); // ...up to a speed limit
+        junction(pin.plus, pin.minus, [[GROUND, x, 1]], slewLaw(m.gm, m.imax), stepLimit, id); // ...up to a speed limit
         R.push([x, GROUND, m.rp]);
         C.push([x, GROUND, m.cc]);
         V.push([pin.power, hi, m.headroom]); // x can't go above the supply minus the headroom...
@@ -92,12 +136,30 @@
         rails.push(N.length - 2, N.length - 1);
         G.push([GROUND, pin.out, x, GROUND, 1 / m.ro]); // output copies x, through the output resistor
         R.push([pin.out, GROUND, m.ro]);
+      } else if (p.kind === "triode" || p.kind === "pentode") {
+        const t = p.model, { plate, grid, cathode } = p.pins, screen = p.pins.screen;
+        if (p.kind === "triode") {
+          N.push({ ins: [[grid, cathode], [plate, cathode]], outs: [[plate, cathode, 1]], law: triodeLaw(t), limits: [limitTo(2), limitTo(50)], id });
+          if (t.cgp > 0) C.push([grid, plate, t.cgp]);
+        } else {
+          N.push({ ins: [[grid, cathode], [screen, cathode], [plate, cathode]], outs: [[plate, cathode, 1]], law: pentodeLaw(t), limits: [limitTo(2), limitTo(50), limitTo(50)], id });
+          N.push({ ins: [[grid, cathode], [screen, cathode]], outs: [[screen, cathode, 1]], law: screenLaw(t), limits: [limitTo(2), limitTo(50)], id: id + " screen" });
+          if (t.cpg > 0) C.push([grid, plate, t.cpg]);
+        }
+        diode(id + ".grid", grid, cathode, { ...GRID_DIODE, rs: t.rgi + 1 });
+        if (t.ccg > 0) C.push([grid, cathode, t.ccg]);
+        if (t.ccp > 0) C.push([cathode, plate, t.ccp]);
       } else throw Error(`${id}: the browser can't solve a ${p.kind} yet`);
     }
-    const names = [...new Set([...R, ...C, ...L, ...V].flatMap((e) => [e[0], e[1]]).concat(G.flatMap((g) => g.slice(0, 4)), N.flatMap((n) => [n.p, n.m, ...n.outs.flatMap((o) => [o[0], o[1]])])))].filter((n) => n !== GROUND);
+    const names = [...new Set([...R, ...C, ...L, ...V].flatMap((e) => [e[0], e[1]]).concat(G.flatMap((g) => g.slice(0, 4)), N.flatMap((n) => [...n.ins.flat(), ...n.outs.flatMap((o) => [o[0], o[1]])])))].filter((n) => n !== GROUND);
     const at = Object.fromEntries(names.map((n, i) => [n, i]));
+    // Each nonlinear part's controlling voltages, in order: part k's are rows start[k] to start[k + 1] - 1.
+    const start = new Int32Array(N.length + 1);
+    N.forEach((e, k) => { start[k + 1] = start[k] + e.ins.length; });
+    const owner = new Int32Array(start[N.length]);
+    N.forEach((e, k) => owner.fill(k, start[k], start[k + 1]));
     // unknowns: a voltage at each point, then the current through each source and each coil
-    return { R, C, L, V, G, N, rails, input, names, at, coil: names.length + V.length, size: names.length + V.length + L.length };
+    return { R, C, L, V, G, N, rails, input, names, at, start, owner, rowsN: start[N.length], coil: names.length + V.length, size: names.length + V.length + L.length };
   }
 
   const index = (net, name) => (name === GROUND ? -1 : net.at[name]);
@@ -169,141 +231,140 @@
     for (const e of net.N) col((b) => { for (const [from, to, k] of e.outs) { if (i(to) >= 0) b[i(to)] += k; if (i(from) >= 0) b[i(from)] -= k; } });
     // rows: each nonlinear part's controlling voltage, what each capacitor and coil remembers
     // (its voltage, its current), then the watched points
-    const rows = [...net.N.map((e) => [i(e.p), i(e.m)]), ...net.C.map(([a, c]) => [i(a), i(c)]),
+    const rows = [...net.N.flatMap((e) => e.ins.map(([p, m]) => [i(p), i(m)])), ...net.C.map(([a, c]) => [i(a), i(c)]),
                   ...net.L.map((_, k) => [net.coil + k, -1]), ...watch.map((w) => [i(w), -1])];
     const W = rows.map(([p, m]) => Float64Array.from(cols, (z) => (p >= 0 ? z[p] : 0) - (m >= 0 ? z[m] : 0)));
-    return { W, K: net.N.length, nc: net.C.length + net.L.length };
+    return { W, K: net.N.length, R: net.rowsN, nc: net.C.length + net.L.length };
   }
 
-  /* Find the nonlinear currents: v = base + Kmat * law(v), by Newton's method with limited steps.
-     Parts that are barely conducting (an op amp inside its limits, a diode well below its turn-on)
-     are updated directly; only the active ones go into Newton's equations. Usually that's just
-     the clipping diodes, which keeps each step cheap. */
+  /* Find the nonlinear currents: v = base + W * law(v), by Newton's method with limited steps.
+     The unknowns are every nonlinear part's controlling voltages (one row each). Parts that are
+     barely conducting (an op amp inside its limits, a diode well below its turn-on, a tube past
+     cutoff) are updated directly; only the active ones go into Newton's equations. */
+  const busy = (work, slope, k, tol = 1e-6) => {
+    for (let a = work.start[k]; a < work.start[k + 1]; a++) if (Math.abs(slope[a] * work.self[k]) > tol) return true;
+    return false;
+  };
   function newton(net, W, base, v, cur, slope, limit, tries, work) {
-    const K = net.N.length, off = W[0].length - K, { J, r, act, d, laws, self } = work;
+    const K = net.N.length, R = net.rowsN, off = W[0].length - K, { J, r, act, d, evals, owner, start, limits } = work;
     for (let it = 0; it < tries; it++) {
+      for (let k = 0; k < K; k++) evals[k](v, cur, slope);
       let n = 0;
-      for (let k = 0; k < K; k++) {
-        laws[k](v[k], cur, slope, k);
-        if (Math.abs(slope[k] * self[k]) > 1e-6) act[n++] = k;
-      }
+      for (let k = 0; k < K; k++) if (busy(work, slope, k)) for (let a = start[k]; a < start[k + 1]; a++) act[n++] = a;
       work.iterations++;
       let worst = 0;
       // the voltages these currents produce, and how far off each guess is
-      for (let a = 0; a < K; a++) {
+      for (let a = 0; a < R; a++) {
         let s = base[a];
         const row = W[a];
         for (let k = 0; k < K; k++) s += row[off + k] * cur[k];
         r[a] = v[a] - s;
       }
-      // Newton's step for the active parts (small and dense)
+      // Newton's step for the active rows (small and dense): column b moves its part's current by slope[b]
       for (let i = 0; i < n; i++) {
         const row = W[act[i]];
-        for (let j = 0; j < n; j++) J[i * n + j] = (i === j ? 1 : 0) - row[off + act[j]] * slope[act[j]];
+        for (let j = 0; j < n; j++) { const b = act[j]; J[i * n + j] = (i === j ? 1 : 0) - row[off + owner[b]] * slope[b]; }
       }
       for (let i = 0; i < n; i++) d[i] = r[act[i]];
-      for (let k = 0; k < n; k++) {
-        let p = k;
-        for (let q = k + 1; q < n; q++) if (Math.abs(J[q * n + k]) > Math.abs(J[p * n + k])) p = q;
-        if (p !== k) { for (let c = 0; c < n; c++) { const t = J[k * n + c]; J[k * n + c] = J[p * n + c]; J[p * n + c] = t; } const t = d[k]; d[k] = d[p]; d[p] = t; }
-        for (let q = k + 1; q < n; q++) {
-          const f = J[q * n + k] / J[k * n + k];
-          if (f) { for (let c = k; c < n; c++) J[q * n + c] -= f * J[k * n + c]; d[q] -= f * d[k]; }
-        }
-      }
-      for (let k = n - 1; k >= 0; k--) { let s = d[k]; for (let c = k + 1; c < n; c++) s -= J[k * n + c] * d[c]; d[k] = s / J[k * n + k]; }
-      // active parts take Newton's step; the rest move straight to where the others put them
+      solveDense(J, d, n);
+      // active rows take Newton's step; the rest move straight to where the others put them
       for (let i = 0; i < n; i++) r[act[i]] = d[i];
-      for (let k = 0; k < K; k++) {
-        const next = work.limits[k](v[k] - r[k], v[k]);
-        worst = Math.max(worst, Math.abs(next - v[k]));
-        v[k] = next;
+      for (let a = 0; a < R; a++) {
+        const next = limits[a](v[a] - r[a], v[a]);
+        worst = Math.max(worst, Math.abs(next - v[a]));
+        v[a] = next;
       }
-      if (worst < 1e-5) { for (let k = 0; k < K; k++) laws[k](v[k], cur, slope, k); return true; }
+      if (worst < 1e-5) { for (let k = 0; k < K; k++) evals[k](v, cur, slope); return true; }
     }
-    for (let k = 0; k < K; k++) laws[k](v[k], cur, slope, k);
+    for (let k = 0; k < K; k++) evals[k](v, cur, slope);
     return false;
+  }
+
+  function solveDense(J, d, n) { // Gaussian elimination with partial pivoting, in place: d becomes the answer
+    for (let k = 0; k < n; k++) {
+      let p = k;
+      for (let q = k + 1; q < n; q++) if (Math.abs(J[q * n + k]) > Math.abs(J[p * n + k])) p = q;
+      if (p !== k) { for (let c = 0; c < n; c++) { const t = J[k * n + c]; J[k * n + c] = J[p * n + c]; J[p * n + c] = t; } const t = d[k]; d[k] = d[p]; d[p] = t; }
+      for (let q = k + 1; q < n; q++) {
+        const f = J[q * n + k] / J[k * n + k];
+        if (f) { for (let c = k; c < n; c++) J[q * n + c] -= f * J[k * n + c]; d[q] -= f * d[k]; }
+      }
+    }
+    for (let k = n - 1; k >= 0; k--) { let s = d[k]; for (let c = k + 1; c < n; c++) s -= J[k * n + c] * d[c]; d[k] = s / J[k * n + k]; }
   }
 
   /* The same, faster, for stepping through sound. Parts idle in the last step stay out of Newton's
      equations; their currents are held, and they're checked once at the end. If one has woken up
      (a diode starts conducting, an op amp hits a limit), it joins and the step is solved again.
-     Returns false if it couldn't settle, so the caller can solve every junction together instead. */
+     Returns false if it couldn't settle, so the caller can solve every part together instead. */
   function step(net, F, m, base, v, cur, slope, work) {
-    const K = net.N.length, off = m - K, { J, d, laws, limits, self, on, fixed, act } = work;
+    const K = net.N.length, off = m - K, { J, d, evals, limits, on, fixed, act, start, owner } = work;
     let settled = false;
     for (let attempt = 0; attempt < K + 1; attempt++) {
       let converged = false;
       let n = 0;
-      for (let k = 0; k < K; k++) if (on[k]) act[n++] = k; // idle parts keep the current from their last check
-      for (let i = 0; i < n; i++) { // everything pushing on an active part except the active currents
-        const a = act[i], row = a * m + off;
-        let s = base[a];
+      for (let k = 0; k < K; k++) if (on[k]) for (let a = start[k]; a < start[k + 1]; a++) act[n++] = a; // idle parts keep their last current
+      for (let i = 0; i < n; i++) { // everything pushing on an active row except the active currents
+        const row = act[i] * m + off;
+        let s = base[act[i]];
         for (let k = 0; k < K; k++) if (!on[k]) s += F[row + k] * cur[k];
         fixed[i] = s;
       }
       for (let it = 0; it < 60 && n; it++) {
         work.iterations++;
-        for (let i = 0; i < n; i++) laws[act[i]](v[act[i]], cur, slope, act[i]);
+        for (let k = 0; k < K; k++) if (on[k]) evals[k](v, cur, slope);
         for (let i = 0; i < n; i++) {
           const row = act[i] * m + off;
           let s = fixed[i];
-          for (let j = 0; j < n; j++) { const b = act[j]; s += F[row + b] * cur[b]; J[i * n + j] = (i === j ? 1 : 0) - F[row + b] * slope[b]; }
+          for (let k = 0; k < K; k++) if (on[k]) s += F[row + k] * cur[k];
+          for (let j = 0; j < n; j++) { const b = act[j]; J[i * n + j] = (i === j ? 1 : 0) - F[row + owner[b]] * slope[b]; }
           d[i] = v[act[i]] - s;
         }
-        for (let k = 0; k < n; k++) {
-          let p = k;
-          for (let q = k + 1; q < n; q++) if (Math.abs(J[q * n + k]) > Math.abs(J[p * n + k])) p = q;
-          if (p !== k) { for (let c = 0; c < n; c++) { const t = J[k * n + c]; J[k * n + c] = J[p * n + c]; J[p * n + c] = t; } const t = d[k]; d[k] = d[p]; d[p] = t; }
-          for (let q = k + 1; q < n; q++) {
-            const f = J[q * n + k] / J[k * n + k];
-            if (f) { for (let c = k; c < n; c++) J[q * n + c] -= f * J[k * n + c]; d[q] -= f * d[k]; }
-          }
-        }
+        solveDense(J, d, n);
         let worst = 0;
-        for (let k = n - 1; k >= 0; k--) { let s = d[k]; for (let c = k + 1; c < n; c++) s -= J[k * n + c] * d[c]; d[k] = s / J[k * n + k]; }
-        for (let i = 0; i < n; i++) { const k = act[i], next = limits[k](v[k] - d[i], v[k]); worst = Math.max(worst, Math.abs(next - v[k])); v[k] = next; }
+        for (let i = 0; i < n; i++) { const a = act[i], next = limits[a](v[a] - d[i], v[a]); worst = Math.max(worst, Math.abs(next - v[a])); v[a] = next; }
         if (worst < 1e-6) { converged = true; break; }
       }
       if (!n) converged = true;
       if (!converged) return false;
-      for (let i = 0; i < n; i++) laws[act[i]](v[act[i]], cur, slope, act[i]);
+      for (let k = 0; k < K; k++) if (on[k]) evals[k](v, cur, slope);
       // where the idle parts ended up, and whether any of them woke up
       let woke = false;
       for (let k = 0; k < K; k++) {
         if (on[k]) continue;
-        const row = k * m + off;
-        let s = base[k];
-        for (let j = 0; j < K; j++) s += F[row + j] * cur[j];
-        const was = v[k];
-        v[k] = limits[k](s, was);
-        laws[k](v[k], cur, slope, k);
-        if (Math.abs(slope[k] * self[k]) > 1e-6) { on[k] = 1; woke = true; }
+        for (let a = start[k]; a < start[k + 1]; a++) {
+          const row = a * m + off;
+          let s = base[a];
+          for (let j = 0; j < K; j++) s += F[row + j] * cur[j];
+          v[a] = limits[a](s, v[a]);
+        }
+        evals[k](v, cur, slope);
+        if (busy(work, slope, k)) { on[k] = 1; woke = true; }
       }
       if (!woke) { settled = true; break; }
     }
     if (!settled) return false;
-    for (let k = 0; k < K; k++) if (on[k] && Math.abs(slope[k] * self[k]) < 1e-7) on[k] = 0; // gone quiet: drop it next step
+    for (let k = 0; k < K; k++) if (on[k] && !busy(work, slope, k, 1e-7)) on[k] = 0; // gone quiet: drop it next step
     return true;
   }
 
   const scratch = (net, W) => {
-    const K = net.N.length, off = W.length ? W[0].length - K : 0;
-    return { J: new Float64Array(K * K), r: new Float64Array(K), d: new Float64Array(K), act: new Int32Array(K), iterations: 0, fallbacks: 0, split: 0, unsettled: 0,
-             on: new Uint8Array(K), fixed: new Float64Array(K),
-             laws: net.N.map((e) => e.law), limits: net.N.map((e) => e.limit),
-             // how strongly each junction's current moves any junction's voltage (a transistor's
+    const K = net.N.length, R = net.rowsN, off = W.length ? W[0].length - K : 0, { start, owner } = net;
+    return { J: new Float64Array(R * R), r: new Float64Array(R), d: new Float64Array(R), act: new Int32Array(R), iterations: 0, fallbacks: 0, split: 0, unsettled: 0,
+             on: new Uint8Array(K), fixed: new Float64Array(R), start, owner,
+             evals: net.N.map((e, k) => (v, cur, slope) => e.law(v, start[k], cur, slope, k)), limits: net.N.flatMap((e) => e.limits),
+             // how strongly each part's current moves any controlling voltage (a transistor's
              // forward current mostly moves its other junction, not its own)
-             self: Float64Array.from(net.N, (e, k) => Math.max(...net.N.map((_, j) => Math.abs(W[j][off + k])))) };
+             self: Float64Array.from(net.N, (e, k) => { let most = 0; for (let j = 0; j < R; j++) most = Math.max(most, Math.abs(W[j][off + k])); return most; }) };
   };
 
   // The settled state with no signal: capacitors fully charged, nothing changing.
   function settle(net, watch) {
-    const { W, K, nc } = reduce(net, () => 1e-12, () => 0, watch), rows = W.length, m = W[0].length;
-    const base = Float64Array.from(W, (row) => row[0]), v = new Float64Array(K), cur = new Float64Array(K), slope = new Float64Array(K);
+    const { W, K, R, nc } = reduce(net, () => 1e-12, () => 0, watch), rows = W.length, m = W[0].length;
+    const base = Float64Array.from(W, (row) => row[0]), v = new Float64Array(R), cur = new Float64Array(K), slope = new Float64Array(R);
     newton(net, W, base, v, cur, slope, 0.1, 500, scratch(net, W));
     const y = Float64Array.from(W, (row, j) => { let s = row[0]; for (let k = 0; k < K; k++) s += row[m - K + k] * cur[k]; return s; });
-    return { v, cur, y, K, nc, rows };
+    return { v, cur, y, K, R, nc, rows };
   }
 
   // How much the circuit lets through at each frequency, for a small signal at the input,
@@ -311,9 +372,11 @@
   function response(doc, settings, freqs, probe) {
     const net = pieces(doc, settings), at = index(net, probe || doc.output);
     if (net.N.length) {
-      const op = settle(net, []);
-      const c = new Float64Array(1), s = new Float64Array(1);
-      net.N.forEach((e, k) => { e.law(op.v[k], c, s, 0); for (const [from, to, scale] of e.outs) net.G.push([from, to, e.p, e.m, s[0] * scale]); });
+      const op = settle(net, []), cur = new Float64Array(net.N.length), slope = new Float64Array(net.rowsN);
+      net.N.forEach((e, k) => {
+        e.law(op.v, net.start[k], cur, slope, k);
+        e.ins.forEach(([p, m], i) => { const g = slope[net.start[k] + i]; for (const [from, to, scale] of e.outs) net.G.push([from, to, p, m, g * scale]); });
+      });
     }
     return freqs.map((f) => {
       const w = 2 * Math.PI * f, n = net.size, re = linear(net, () => 0), im = new Float64Array(n * n);
@@ -358,7 +421,7 @@
   function run(doc, settings, input, rate, over, resample, watch = []) {
     const net = pieces(doc, settings), h = 1 / (rate * over), points = [doc.output, ...watch];
     const op = settle(net, points);
-    const { W, K, nc } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points, (l) => (1.5 * l) / h, (l) => l / h), rows = W.length, m = W[0].length;
+    const { W, K, R, nc } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points, (l) => (1.5 * l) / h, (l) => l / h), rows = W.length, m = W[0].length;
     // For the rare step that won't settle: the same circuit, stepped eight times finer with backward
     // Euler (simpler and very stable). Built only if it's ever needed.
     const SPLIT = 8, hs = h / SPLIT;
@@ -372,13 +435,13 @@
         for (let j = 0; j < rows; j++) { const row = fine[j]; let t = row[0] + row[1] * xin; for (let c = 0; c < nc; c++) t += row[2 + c] * mem[c]; b[j] = t; }
         if (K && !newton(net, fine, b, v, cur, slope, 0.1, 300, work)) ok = false;
         for (let j = 0; j < rows; j++) { const row = fine[j]; let t = b[j]; for (let k = 0; k < K; k++) t += row[m - K + k] * cur[k]; out[j] = t; }
-        for (let c = 0; c < nc; c++) mem[c] = out[K + c];
+        for (let c = 0; c < nc; c++) mem[c] = out[R + c];
       }
       return ok;
     };
     const fineOut = new Float64Array(rows);
-    const L = op.y.slice(K, K + nc), B = L.slice(), hist = new Float64Array(nc);
-    const v = Float64Array.from(op.v), was = Float64Array.from(op.v), cur = new Float64Array(K), slope = new Float64Array(K), base = new Float64Array(rows);
+    const L = op.y.slice(R, R + nc), B = L.slice(), hist = new Float64Array(nc);
+    const v = Float64Array.from(op.v), was = Float64Array.from(op.v), cur = new Float64Array(K), slope = new Float64Array(R), base = new Float64Array(rows);
     const inputId = Object.keys(doc.parts).find((id) => doc.parts[id].kind === "input"), level = (settings && settings[inputId]) ?? 1;
     const scaled = level === 1 ? input : Float64Array.from(input, (x) => x * level); // how hard the input pushes
     const vin = resample ? resample.up(scaled) : scaled, N = vin.length;
@@ -395,7 +458,7 @@
         base[j] = s;
       }
       if (K) {
-        for (let k = 0; k < K; k++) { const now = v[k]; v[k] = 2 * now - was[k]; was[k] = now; } // start from where it's heading
+        for (let a = 0; a < R; a++) { const now = v[a]; v[a] = 2 * now - was[a]; was[a] = now; } // start from where it's heading
         if (!step(net, F, m, base, v, cur, slope, work)) {
           // A hard step (a transistor slamming fully on, say). Start again from the last good answer and
           // solve every junction together; if even that won't settle, take the step in eight smaller ones.
@@ -407,18 +470,18 @@
             work.split++;
             if (!fineStep(t ? vin[t - 1] : vin[0], x, fineOut)) work.unsettled++;
           }
-          for (let k = 0; k < K; k++) work.on[k] = Math.abs(slope[k] * work.self[k]) > 1e-6 ? 1 : 0;
+          for (let k = 0; k < K; k++) work.on[k] = busy(work, slope, k) ? 1 : 0;
           if (!done) { // the finer steps have already worked out every voltage
-            for (let j = K; j < rows; j++) if (j < K + nc) L[j - K] = fineOut[j]; else outs[j - K - nc][t] = fineOut[j];
+            for (let j = R; j < rows; j++) if (j < R + nc) L[j - R] = fineOut[j]; else outs[j - R - nc][t] = fineOut[j];
             for (let i = 0; i < rails.length; i++) if (cur[rails[i]] > 1e-6) railed++;
             continue;
           }
         }
       }
-      for (let j = K, at = K * m + m - K; j < rows; j++, at += m) {
+      for (let j = R, at = R * m + m - K; j < rows; j++, at += m) {
         let s = base[j];
         for (let k = 0; k < K; k++) s += F[at + k] * cur[k];
-        if (j < K + nc) L[j - K] = s; else outs[j - K - nc][t] = s;
+        if (j < R + nc) L[j - R] = s; else outs[j - R - nc][t] = s;
       }
       for (let i = 0; i < rails.length; i++) if (cur[rails[i]] > 1e-6) railed++;
     }
@@ -428,7 +491,7 @@
 
   // The voltage at every point with no signal: where the circuit sits at rest (its bias).
   function operating(doc, settings) {
-    const net = pieces(doc, settings), op = settle(net, net.names), skip = op.K + op.nc;
+    const net = pieces(doc, settings), op = settle(net, net.names), skip = op.R + op.nc;
     return Object.fromEntries(net.names.map((n, k) => [n, op.y[skip + k]]));
   }
 

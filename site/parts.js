@@ -2,8 +2,9 @@
    printed, and the parts list (bill of materials). The same rules as engine/catalog.py, which
    tests/test_editor.py checks this against for every lesson. `cat` is dist/catalog.json. */
 (function (root) {
-  const SEMICONDUCTORS = ["diode", "transistor", "opamp"], LIMIT = 1e-6;
-  const ORDER = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "battery"];
+  // Parts bought by part number, each tied to a simulation model: semiconductors and tubes.
+  const SEMICONDUCTORS = ["diode", "transistor", "opamp", "triode", "pentode"], LIMIT = 1e-6;
+  const ORDER = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "triode", "pentode", "battery"];
   const same = (a, b) => Math.abs(a - b) <= LIMIT * Math.max(Math.abs(a), Math.abs(b));
   const g4 = (x) => String(Number(x.toPrecision(4))); // Python's "{:.4g}" for the numbers we print
 

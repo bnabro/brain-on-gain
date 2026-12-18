@@ -1,0 +1,91 @@
+title: A 12AX7 gain stage
+about: >
+  The building block of nearly every tube amp's preamp: one half of a 12AX7, with its plate fed from
+  a 250 volt supply through a resistor and its cathode raised a little above ground so the grid sits
+  negative. Small changes at the grid make big changes in plate current, and the plate resistor
+  turns those into big voltage swings: about 60 times bigger, upside down. Push it hard and the
+  top and bottom of the wave flatten in different ways, which is a big part of how tube amps sound.
+
+parts:
+  HT:
+    kind: source
+    value: 250
+    pins: [bplus, gnd]
+    name: 250 V supply
+    why: >
+      The high voltage the tube runs on. In an amp it comes from the power transformer, a rectifier
+      and big filter capacitors; here it's an ideal supply, so the stage can be studied on its own.
+
+  IN:
+    kind: input
+    pins: [guitar, gnd]
+    name: Your guitar
+    why: The signal from your pickups, a few tenths of a volt at most.
+
+  RS:
+    kind: resistor
+    value: 68k
+    pins: [guitar, g]
+    name: Grid stopper
+    why: >
+      Keeps radio and very high frequencies out of the grid, and limits how hard the guitar can push
+      when the grid starts to draw current on big notes.
+
+  RG:
+    kind: resistor
+    value: 1M
+    pins: [g, gnd]
+    name: Grid leak
+    why: Holds the grid at 0 volts with no signal, and gives the guitar a high impedance to work into.
+
+  V1:
+    kind: triode
+    model: 12AX7
+    pins: { plate: a, grid: g, cathode: k }
+    name: Triode (half a 12AX7)
+    why: >
+      A valve for current: electrons boil off the hot cathode and fly to the plate, and the grid in
+      between, held a little negative, decides how many get through. A small change at the grid makes
+      about a hundred times the change a plate voltage would.
+
+  RK:
+    kind: resistor
+    value: 1.5k
+    pins: [k, gnd]
+    name: Cathode resistor
+    why: >
+      The plate current flowing through it lifts the cathode about 1.5 volts above ground, so the grid,
+      at 0 volts, is 1.5 volts negative of the cathode: the stage's bias.
+
+  CK:
+    kind: capacitor
+    value: 22u
+    type: electrolytic
+    pins: [k, gnd]
+    name: Cathode bypass capacitor
+    why: >
+      Holds the cathode steady at guitar frequencies, so the bias resistor doesn't hold the gain down.
+      Without it the stage gives about half the gain. Its size sets how much bass gets the full boost.
+
+  RA:
+    kind: resistor
+    value: 100k
+    pins: [bplus, a]
+    name: Plate resistor
+    why: Turns the tube's changing plate current into a changing voltage. Bigger means more gain.
+
+  CO:
+    kind: capacitor
+    value: 22n
+    pins: [a, out]
+    name: Coupling capacitor
+    why: Passes the signal on to the next stage but blocks the plate's resting voltage of about 170 volts.
+
+  RL:
+    kind: resistor
+    value: 1M
+    pins: [out, gnd]
+    name: Next stage's grid leak
+    why: What the next stage looks like to this one, and what holds the output at 0 volts.
+
+output: out
