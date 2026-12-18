@@ -150,3 +150,8 @@ dialog h2{margin:0 0 6px}dialog h3{margin:18px 0 4px;font-size:17px}dialog p{mar
 .mine{list-style:none;padding:0;margin:0}.mine li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:6px 0}
 .flash{animation:flash 1.6s ease-out forwards}@keyframes flash{from{stroke-width:8}to{opacity:0}}
 @media(max-width:860px){.editing main.editor{grid-template-columns:minmax(0,1fr)}.name{width:100%}.tools .group{display:contents}.tools .group button{border-radius:6px;margin:0}}
+.readings{width:100%;border-collapse:collapse;font-size:15px}
+.readings th,.readings td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}.readings th{color:var(--soft);font-weight:500}
+.readings td:nth-child(2),.readings td:nth-child(3){white-space:nowrap;font-variant-numeric:tabular-nums}
+.readings .acts{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.readings .acts button{min-height:36px;padding:2px 10px;font-size:14px}
+#listening:empty{display:none}

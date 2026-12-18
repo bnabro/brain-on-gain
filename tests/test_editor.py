@@ -284,3 +284,69 @@ def test_every_lesson_links_to_its_circuit_in_the_editor(editor, site):
     editor.reload()  # the draft comes back, not a fresh copy of the lesson
     editor.wait_for_selector(".bom")
     assert editor.input_value("#name") == lessons.load("fuzz")[0]["title"]
+
+
+# ---------- the probe ----------
+
+def ngspice_volts(name, points):
+    """What ngspice says each point sits at with no signal (its DC operating point)."""
+    from engine import circuit
+    text = circuit.netlist(circuit.load(name)) + ".control\nop\nprint " + " ".join(f"v({p})" for p in points) + "\n.endc\n.end\n"
+    work = ROOT / ".work"
+    work.mkdir(exist_ok=True)
+    (work / f"probe_{name}.cir").write_text(text)
+    out = subprocess.run(["ngspice", "-b", str(work / f"probe_{name}.cir")], capture_output=True, text=True).stdout
+    return {p: float(next(l for l in out.splitlines() if l.strip().startswith(f"v({p})")).split("=")[1]) for p in points}
+
+
+def probe_transistor(page, site):
+    """Open the clean boost and touch the probe to Q1's collector, base and emitter."""
+    page.goto(site + "editor.html?open=clean-boost", wait_until="domcontentloaded")
+    page.wait_for_selector(".bom")
+    x, y = draft(page)["design"]["drawing"]["parts"]["Q1"]["at"]
+    at = sheet(page)
+    page.click("[data-tool=probe]")
+    for point in [(x + 20, y - 50), (x - 30, y), (x + 20, y + 50)]:
+        page.mouse.move(*at(*point))
+        page.mouse.click(*at(*point))
+    return at
+
+
+def readings(page):
+    rows = page.locator("#readout tbody tr")
+    return [[c.strip() for c in rows.nth(i).locator("td").all_inner_texts()[:4]] for i in range(rows.count())]
+
+
+def test_the_probe_reads_what_ngspice_reads(editor, site):
+    probe_transistor(editor, site)
+    want = ngspice_volts("clean-boost", ["c", "b", "e"])
+    got = readings(editor)
+    assert [r[0] for r in got] == ["A", "B", "C"]
+    for (letter, shown, _, touching), (point, volts) in zip(got, want.items()):
+        assert float(shown.removesuffix(" V")) == pytest.approx(volts, abs=0.006), (letter, point)
+    assert got[0][3].startswith("Q1 collector") and "Q1 base" in got[1][3] and got[2][3].startswith("Q1 emitter")
+    assert editor.locator("#sheet .probe").count() == 3  # each reading is on the drawing too
+
+
+def test_listening_at_the_probe_like_a_signal_tracer(editor, site):
+    probe_transistor(editor, site)
+    editor.click("[data-listen='0']")
+    assert "Listening at probe A" in editor.inner_text("#listening")
+    hear(editor, "listening at the clean boost's collector")
+    editor.click("#listening [data-listen=out]")
+    assert editor.inner_text("#listening") == ""
+    hear(editor, "back at Out")
+
+
+def test_the_probe_goes_only_where_something_is_drawn(editor, site):
+    at = probe_transistor(editor, site)
+    w, h = editor.evaluate("[document.getElementById('sheet').viewBox.baseVal.width, document.getElementById('sheet').viewBox.baseVal.height]")
+    editor.mouse.click(*at(w - 15, h - 15))  # empty paper, in the corner
+    assert "Touch the probe to a wire, a pin or a label" in editor.inner_text("#status")
+    assert len(readings(editor)) == 3
+    x, y = draft(editor)["design"]["drawing"]["parts"]["Q1"]["at"]
+    editor.mouse.click(*at(x - 30, y))  # touching a reading again takes the probe off
+    assert [r[0] for r in readings(editor)] == ["A", "B"]
+    editor.keyboard.press("Escape")
+    editor.click("[data-unprobe='0']")
+    assert len(readings(editor)) == 1
