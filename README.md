@@ -102,6 +102,9 @@ The formulas can use part names and `sqrt`, `pi`, `par()` (resistors side by sid
 Settings can also swap a part's model, like `Q1.model: silicon-npn`, and a control with
 `choices:` gives buttons that set several things at once (the fuzz lesson's germanium/silicon switch).
 
+A lesson can use another lesson's circuit with `circuit: <name>`, and `engineer_only: true` makes
+it an analysis lesson with no Player depth (lesson 2 does both).
+
 Add it to `circuits/course.yaml` to put it on the map.
 
 ## Describing a circuit

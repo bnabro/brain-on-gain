@@ -277,7 +277,7 @@ function drawPanel() {
 }
 function drawSteps() {
   $("steps").innerHTML = steps.map((s, i) => `<button id="s-${s.id}" data-step="${i}"${i === step ? ' aria-current="step"' : ""}>${i + 1}. ${s.nav}</button>`).join("");
-  for (const d of ["player", "engineer"]) $("depth-" + d).setAttribute("aria-pressed", depth === d);
+  for (const d of ["player", "engineer"]) $("depth-" + d)?.setAttribute("aria-pressed", depth === d);
 }
 function drawPlayer() {
   $("play").textContent = on ? "Stop" : "Play";
@@ -300,7 +300,8 @@ function go(i) {
 }
 function setDepth(d) {
   const at = current()?.id;
-  depth = d; P.setDepth(d);
+  depth = lesson.engineer_only ? "engineer" : d;
+  if (!lesson.engineer_only) P.setDepth(d);
   steps = lesson.steps.filter((s) => (s.depth || "both") === "both" || s.depth === d);
   const i = steps.findIndex((s) => s.id === at);
   go(i >= 0 ? i : 0);
@@ -354,6 +355,10 @@ document.addEventListener("visibilitychange", () => { if (on && ctx && !document
 fetch(`lessons/${encodeURIComponent(id)}.json`).then((r) => { if (!r.ok) throw Error(r.status); return r.json(); }).then((data) => {
   lesson = data; doc = data.circuit;
   stock = stockSettings(); values = { ...stock };
+  if (lesson.engineer_only) { // an analysis lesson: the maths is the point, so there's no Player version
+    depth = "engineer";
+    document.querySelector(".lessonbar .depth").outerHTML = `<span class="tag">An Engineer lesson</span>`;
+  }
   document.title = `${lesson.title} · Your Brain on Gain`;
   $("lessontitle").innerHTML = `Lesson ${lesson.number}: <b>${lesson.title}</b> · <a href="course.html">Course map</a>`;
   worker.postMessage({ doc });

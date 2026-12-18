@@ -84,8 +84,9 @@
       change: (f) => 20 * Math.log10(at(settings, f) / at(compare || settings, f)), // dB against the comparison
       compared: (f, node) => at(compare || settings, f, node),       // ratio(f, node) in the comparison setting
       swing: (id, a, b, f) => 20 * Math.log10(at({ ...settings, [id]: b }, f) / at({ ...settings, [id]: a }, f)),
-      peak: () => { const g = sweep(); let k = 0; for (let j = 1; j < g.length; j++) if (g[j] > g[k]) k = j; return SWEEP[k]; },
-      peakgain: () => 20 * Math.log10(Math.max(...sweep())),
+      // the loudest pitch, and how loud; peak("compare") and peakgain("compare") for the comparison
+      peak: (which) => { const g = sweep(which === "compare" ? compare : settings); let k = 0; for (let j = 1; j < g.length; j++) if (g[j] > g[k]) k = j; return SWEEP[k]; },
+      peakgain: (which) => 20 * Math.log10(Math.max(...sweep(which === "compare" ? compare : settings))),
       bass: () => { // where the bass has fallen 3 dB below the level at 1 kHz
         const g = sweep(), ref = at(settings, 1000) / Math.SQRT2;
         for (let j = 0; j < SWEEP.length - 1; j++) if (g[j + 1] >= ref && SWEEP[j + 1] <= 1000) {
@@ -112,12 +113,13 @@
     db: (d) => (Math.abs(d) < 0.05 ? "0 dB" : (d > 0 ? "+" : "−") + Math.abs(d).toFixed(1) + " dB"),
     dbabs: (d) => Math.abs(d).toFixed(1) + " dB",
     pct: (x) => (x * 100 >= 10 ? Math.round(x * 100) : sig(x * 100, 2)) + "%",
-    ohms: (v) => (v >= 1e6 ? sig(v / 1e6, 3) + "M" : v >= 1e3 ? sig(v / 1e3, 3) + "k" : Math.round(v) + " ohms"),
+    ohms: (v) => (v >= 1e9 ? sig(v / 1e9, 3) + "G" : v >= 1e6 ? sig(v / 1e6, 3) + "M" : v >= 1e3 ? sig(v / 1e3, 3) + "k" : Math.round(v) + " ohms"),
     farads: (v) => (v >= 1e-6 ? sig(v * 1e6, 2) + " µF" : v >= 1e-9 ? sig(v * 1e9, 2) + " nF" : sig(v * 1e12, 2) + " pF"),
     henries: (v) => sig(v, 3) + " H",
     times: (v) => (v < 10 ? sig(v, 2) : Math.round(v)) + "×",
     volts: (v) => (Math.abs(v) < 0.1 ? sig(v * 1000, 2) + " mV" : (Math.abs(v) < 1 ? sig(v, 2) : sig(v, 3)) + " V"),
     ma: (v) => sig(v * 1000, 2) + " mA",
+    ft: (v) => Math.round(v) + " ft",
     knob: (v) => (v * 10).toFixed(1).replace(/\.0$/, ""),
     n: (v) => String(sig(v, 3)),
   };

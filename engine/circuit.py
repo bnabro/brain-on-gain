@@ -11,7 +11,7 @@ import yaml
 
 CIRCUITS = Path(__file__).resolve().parent.parent / "circuits"
 GROUND = "gnd"
-SUFFIX = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6}  # 1.5 = 1.5 henries
+SUFFIX = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6, "G": 1e9}  # 1.5 = 1.5 henries
 
 # kind: the pins it must have, in order (a dict for parts with named pins)
 KINDS = {
@@ -34,7 +34,7 @@ def number(value):
     """'4.7k' -> 4700.0, '220n' -> 2.2e-07, 9 -> 9.0"""
     if isinstance(value, (int, float)):
         return float(value)
-    match = re.fullmatch(r"\s*([0-9.]+(?:e[-+]?\d+)?)\s*([pnuµmkM]?)\s*", str(value))
+    match = re.fullmatch(r"\s*([0-9.]+(?:e[-+]?\d+)?)\s*([pnuµmkMG]?)\s*", str(value))
     if not match:
         raise CircuitError(f"can't read {value!r} as a number")
     return float(match[1]) * SUFFIX.get(match[2], 1)
