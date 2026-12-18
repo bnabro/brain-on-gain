@@ -1,0 +1,812 @@
+/* The circuit editor. You draw a schematic from catalog parts; the drawing is the circuit
+   (schematic.js works out what connects to what), the same solver as the lessons plays it, and
+   the parts list comes from the catalog (parts.js).
+
+   A design is plain JSON, saved to your account, to a file, or as a draft in this browser:
+     { version: 1, name, input_volts, parts: { R1: { kind, value, part, taper, position, ... } },
+       drawing: { size, wires, grounds, labels, dots, text, boxes, parts: { R1: { from, to } } } }
+   The drawing is the same format the lessons use, so any course circuit opens here unchanged. */
+{
+const $ = (id) => document.getElementById(id), C = self.Circuit, S = self.Sound, D = self.Draw, P = self.Parts, X = self.Schematic, A = self.Account;
+const GRID = 10, DRAFT = "brainongain.editor", Y = "#ffe14d", RED = "#ff7a6e", L = "#fff", SOFT = "#ffd9d6";
+const FREQS = Array.from({ length: 120 }, (_, i) => 30 * Math.pow(16000 / 30, i / 119));
+const esc = D.esc;
+const SEMIS = P.SEMICONDUCTORS;
+const KINDS = { // what each toolbar part places
+  resistor: { prefix: "R", name: "Resistor", make: () => ({ kind: "resistor", value: 10e3 }) },
+  capacitor: { prefix: "C", name: "Capacitor", make: () => ({ kind: "capacitor", value: 100e-9, type: "film" }) },
+  pot: { prefix: "RV", name: "Knob (potentiometer)", make: () => ({ kind: "pot", value: 100e3, taper: "linear", position: 0.5 }) },
+  diode: { prefix: "D", name: "Diode", make: () => ({ kind: "diode", part: "1N914" }) },
+  transistor: { prefix: "Q", name: "Transistor", make: () => ({ kind: "transistor", part: "2N5088" }) },
+  opamp: { prefix: "U", name: "Op amp", make: () => ({ kind: "opamp", part: "JRC4558D" }) },
+  battery: { prefix: "BAT", name: "Battery", make: () => ({ kind: "battery", value: 9 }) },
+  input: { prefix: "IN", name: "Guitar input", make: () => ({ kind: "input", name: "Guitar" }) },
+};
+const KIND_NAMES = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.name])), source: "Reference voltage", inductor: "Coil" };
+
+let cat, course = [];
+let design, savedId = null, dirty = false;
+let model = { parts: {}, doc: null, problems: [], marks: [] }; // what the drawing works out to
+let tool = "select", turns = 0, selected = null, ghost = null, wiring = null, drag = null, pointer = null, labelText = "+9 V";
+let undos = [], redos = [];
+
+// ---------- designs ----------
+function blank() {
+  return {
+    version: 1, name: "My pedal", input_volts: 0.3,
+    parts: { IN: KINDS.input.make() },
+    drawing: { size: [1000, 560], wires: [], grounds: [[60, 360]], labels: [[900, 270, "Out"]], dots: [], parts: { IN: { from: [60, 300], to: [60, 360], short: "Guitar", label: [24, 0, "start"] } } },
+  };
+}
+// Make sure something loaded from a file or the API is a design, and fill in what's optional.
+function clean(d) {
+  const bad = (why) => { throw Error(`That isn't a design this editor can open: ${why}.`); };
+  if (!d || typeof d !== "object" || typeof d.parts !== "object" || typeof d.drawing !== "object") bad("it has no parts or drawing");
+  const out = { version: 1, name: String(d.name || "My pedal").slice(0, 100), input_volts: [0.15, 0.3, 1].includes(d.input_volts) ? d.input_volts : 0.3, parts: {}, drawing: {} };
+  const num = (v) => typeof v === "number" && Number.isFinite(v);
+  const point = (p) => Array.isArray(p) && p.length === 2 && p.every(num);
+  for (const [pid, p] of Object.entries(d.parts)) {
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,15}$/.test(pid)) bad(`the part name ${pid} isn't allowed`);
+    if (!KIND_NAMES[p?.kind]) bad(`${pid} is a kind of part it doesn't know`);
+    const q = { kind: p.kind };
+    for (const k of ["value", "position"]) if (k in p) { if (!num(p[k])) bad(`${pid} has a ${k} that isn't a number`); q[k] = p[k]; }
+    for (const k of ["taper", "type", "stand_in", "name", "why", "part"]) if (typeof p[k] === "string") q[k] = p[k].slice(0, 400);
+    if (SEMIS.includes(p.kind)) {
+      if (q.part && !cat[p.kind][q.part]) bad(`there's no ${p.kind} ${q.part} in the catalog`);
+      if (!q.part) { if (p.model && typeof p.model === "object") q.model = p.model; else bad(`${pid} has no part number`); }
+    } else if (!["input"].includes(p.kind) && !num(q.value)) bad(`${pid} has no value`);
+    out.parts[pid] = q;
+  }
+  const g = d.drawing;
+  out.drawing.size = point(g.size) ? g.size : [1000, 560];
+  out.drawing.wires = (g.wires || []).filter((w) => Array.isArray(w) && w.length >= 4 && w.length % 2 === 0 && w.every(num));
+  out.drawing.grounds = (g.grounds || []).filter(point);
+  out.drawing.labels = (g.labels || []).filter((l) => Array.isArray(l) && num(l[0]) && num(l[1]) && typeof l[2] === "string").map(([x, y, t, a]) => [x, y, t.slice(0, 40), ["start", "end", "above", "below"].includes(a) ? a : "start"]);
+  out.drawing.text = (g.text || []).filter((t) => Array.isArray(t) && num(t[0]) && num(t[1]) && typeof t[2] === "string");
+  out.drawing.boxes = (g.boxes || []).filter((b) => Array.isArray(b) && b.slice(0, 4).every(num));
+  out.drawing.dots = [];
+  out.drawing.parts = {};
+  for (const pid of Object.keys(out.parts)) {
+    const q = g.parts?.[pid];
+    if (!q || !(q.at ? point(q.at) : point(q.from) && point(q.to))) bad(`${pid} isn't placed in the drawing`);
+    out.drawing.parts[pid] = JSON.parse(JSON.stringify(q));
+  }
+  return out;
+}
+const fromLesson = (l) => { // a course circuit, as a design
+  const parts = {};
+  for (const [pid, p] of Object.entries(l.circuit.parts)) {
+    const q = { kind: p.kind };
+    for (const k of ["value", "taper", "position", "stand_in", "type", "name", "why"]) if (k in p) q[k] = p[k];
+    if (SEMIS.includes(p.kind)) { q.part = P.partNumber(cat, p); if (!q.part) q.model = p.model; }
+    parts[pid] = q;
+  }
+  const drawing = { ...l.drawing, labels: [...(l.drawing.labels || [])] };
+  if (!drawing.labels.some((x) => x[2] === "Out")) { // the lesson names its output in the circuit file: label it, at the rightmost pin there
+    const outs = [];
+    for (const [pid, p] of Object.entries(l.circuit.parts)) {
+      const g = l.drawing.parts[pid], pts = g ? X.pinPoints(p, g) : {};
+      for (const [pin, net] of Object.entries(p.pins)) if (net === l.circuit.output && pts[pin]) outs.push(pts[pin]);
+    }
+    const at = outs.sort((a, b) => b[0] - a[0] || a[1] - b[1])[0];
+    if (at) drawing.labels.push([at[0], at[1], "Out", "start"]);
+  }
+  return clean({ name: l.title, input_volts: l.input_volts, parts, drawing });
+};
+
+// What the solver and the drawing code need for one part.
+function simPart(pid, p) {
+  const q = { kind: p.kind, name: p.name || KIND_NAMES[p.kind] || pid,
+    pins: p.kind === "pot" ? [0, 0, 0] : p.kind === "transistor" ? { collector: 0, base: 0, emitter: 0 } : p.kind === "opamp" ? { plus: 0, minus: 0, out: 0, power: 0 } : [0, 0] };
+  for (const k of ["value", "taper", "position", "stand_in", "type", "part"]) if (k in p) q[k] = p[k];
+  if (SEMIS.includes(p.kind)) q.model = (p.part && cat[p.kind][p.part]?.simulation) || p.model;
+  if (p.kind === "input") q.value = 1;
+  return q;
+}
+function valueText(pid) { // printed under the part's name, unless the name already says it
+  const v = valueOf(pid);
+  return v === design.drawing.parts[pid]?.short ? "" : v;
+}
+function valueOf(pid) {
+  const p = design.parts[pid];
+  if (!p) return "";
+  if (["resistor", "capacitor", "battery"].includes(p.kind)) return P.show(p.kind, p.value);
+  if (p.kind === "pot") return (cat.pot.tapers[p.taper || "linear"] || "") + P.show("pot", p.value);
+  if (SEMIS.includes(p.kind)) return p.part || p.model?.name || "";
+  if (p.kind === "source") return `${+p.value.toPrecision(3)} V`;
+  if (p.kind === "inductor") return `${+p.value.toPrecision(3)} H`;
+  return "";
+}
+
+// ---------- what the drawing works out to ----------
+const key = X.key, same = (a, b) => a[0] === b[0] && a[1] === b[1];
+function pinList() { // every pin: { pid, pin, p }
+  const out = [];
+  for (const [pid, g] of Object.entries(design.drawing.parts)) {
+    const part = model.parts[pid] || simPart(pid, design.parts[pid]);
+    for (const [pin, p] of Object.entries(X.pinPoints(part, g))) if (p) out.push({ pid, pin, p });
+  }
+  return out;
+}
+function analyse() {
+  const parts = {};
+  for (const [pid, p] of Object.entries(design.parts)) parts[pid] = simPart(pid, p);
+  model = { parts, doc: null, problems: [], marks: [], bom: [] };
+  const d = { ...design.drawing, dots: [] };
+  const r = X.circuitFrom(d, parts, "Out");
+  design.drawing.dots = r.junctions;
+  const problems = model.problems, pins = pinList();
+  const say = (text, at = null) => { problems.push({ text, at }); if (at) model.marks.push(at); };
+  for (const m of r.problems) {
+    const where = /^at (-?[\d.]+),(-?[\d.]+): (.*)$/.exec(m);
+    if (!where) { say(m); continue; }
+    const at = [+where[1], +where[2]];
+    if (/dot/.test(where[3])) continue; // the editor places the dots itself
+    const pin = pins.find((q) => key(q.p) === key(at));
+    say(pin ? `${pin.pid} has a leg that isn't connected to anything.` : "A wire ends without connecting to anything.", at);
+  }
+  const kinds = Object.values(design.parts).map((p) => p.kind), count = (k) => kinds.filter((x) => x === k).length;
+  if (!count("input")) say("Add the guitar input (Guitar in), so there's something to play through the circuit.");
+  if (count("input") > 1) say("There can only be one guitar input.");
+  const groups = {};
+  for (const [ref, net] of Object.entries(r.net)) (groups[net] ??= []).push(ref);
+  if (!groups.Out) say("Put an Out label where the signal leaves the pedal.");
+  if (!groups.gnd) say("Nothing is connected to ground yet. Add a ground symbol.");
+  if ((count("opamp") || count("transistor")) && !count("battery")) say("Op amps and transistors need power. Add a battery.");
+  for (const [net, refs] of Object.entries(groups)) {
+    if (refs.length !== 1 || net.startsWith("net@") || net === "gnd" || net === "Out") continue;
+    const [pid, pin] = refs[0].split(".");
+    if (pin === "power") say(`${pid} takes its power from “${net}”, but nothing else is labelled ${net}. Put a ${net} label on the battery's + end, or change the op amp's power label.`);
+    else say(`Only ${pid} connects to the label “${net}”. Labels join everything else with the same text.`);
+  }
+  for (const [pid, p] of Object.entries(parts)) { const why = P.problem(cat, pid, p); if (why) say(why); }
+  if (r.output && !problems.length) {
+    const doc = { parts: r.parts, output: r.output, diodes: {}, transistors: {} };
+    try {
+      const op = C.operating(doc, {});
+      if (!Object.values(op).every(Number.isFinite)) throw Error();
+      const gain = C.response(doc, {}, FREQS);
+      if (!gain.every(Number.isFinite)) throw Error();
+      model.doc = doc; model.gain = gain;
+    } catch {
+      say("The solver can't work this circuit out. Usually a point is only connected through capacitors, or a part is shorted out. Check the wiring.");
+    }
+  }
+  model.bom = P.bom(cat, parts);
+}
+
+// ---------- the sheet ----------
+const sheet = $("sheet");
+function fit() { // grow the sheet so nothing is near its edge
+  const d = design.drawing, xs = [], ys = [];
+  const add = ([x, y]) => { xs.push(x); ys.push(y); };
+  for (const w of d.wires) for (let i = 0; i < w.length; i += 2) add([w[i], w[i + 1]]);
+  for (const q of pinList()) add(q.p);
+  for (const p of [...d.grounds, ...d.labels]) add(p);
+  const W = Math.max(d.size[0], 1000, ...xs.map((x) => Math.ceil((x + 80) / 100) * 100)), H = Math.max(d.size[1], 400, ...ys.map((y) => Math.ceil((y + 120) / 100) * 100));
+  d.size = [W, H];
+}
+function draw() {
+  const d = design.drawing, [W, H] = d.size;
+  sheet.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  let hit = "";
+  d.wires.forEach((w, i) => { let p = `M${w[0]} ${w[1]}`; for (let k = 2; k < w.length; k += 2) p += `L${w[k]} ${w[k + 1]}`; hit += `<path d="${p}" data-wire="${i}" class="hit" fill="none" stroke="transparent" stroke-width="14" stroke-linecap="round"/>`; });
+  d.labels.forEach(([x, y], i) => { hit += `<circle cx="${x}" cy="${y}" r="14" data-label="${i}" class="hit" fill="transparent"/>`; });
+  d.grounds.forEach(([x, y], i) => { hit += `<rect x="${x - 16}" y="${y - 4}" width="32" height="26" data-ground="${i}" class="hit" fill="transparent"/>`; });
+  const hot = new Set(selected?.type === "part" ? [selected.id] : []);
+  const values = Object.fromEntries(Object.entries(design.parts).filter(([, p]) => p.kind === "pot").map(([pid, p]) => [pid, p.position]));
+  let s = `<defs><pattern id="grid" width="${GRID * 2}" height="${GRID * 2}" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#ffffff22"/></pattern></defs><rect width="${W}" height="${H}" fill="url(#grid)" class="paper"/>`;
+  s += D.circuit(d, model.parts, { values, hot, valueText, between: hit });
+  // the selection
+  if (selected?.type === "wire" && d.wires[selected.i]) { const w = d.wires[selected.i]; let p = `M${w[0]} ${w[1]}`; for (let k = 2; k < w.length; k += 2) p += `L${w[k]} ${w[k + 1]}`; s += D.ln(p, Y, 4, 'pointer-events="none"'); }
+  if (selected?.type === "label" && d.labels[selected.i]) s += `<circle cx="${d.labels[selected.i][0]}" cy="${d.labels[selected.i][1]}" r="9" fill="none" stroke="${Y}" stroke-width="3" pointer-events="none"/>`;
+  if (selected?.type === "ground" && d.grounds[selected.i]) s += `<circle cx="${d.grounds[selected.i][0]}" cy="${d.grounds[selected.i][1] + 9}" r="17" fill="none" stroke="${Y}" stroke-width="3" pointer-events="none"/>`;
+  // where the problems are
+  for (const [x, y] of model.marks) s += `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${RED}" stroke-width="3" stroke-dasharray="4 3" pointer-events="none"/>`;
+  // drawing a wire: every pin to aim at, and the wire so far
+  if (tool === "wire") for (const q of pinList()) s += `<circle cx="${q.p[0]}" cy="${q.p[1]}" r="4.5" fill="none" stroke="${Y}" stroke-width="2" pointer-events="none"/>`;
+  if (wiring) {
+    const pts = pointer ? [...wiring, ...route(wiring.at(-1), snapWire(pointer))] : wiring;
+    s += D.ln("M" + pts.map((p) => p.join(" ")).join("L"), Y, 2.5, 'stroke-dasharray="6 4" pointer-events="none"');
+  }
+  if (tool === "wire" && pointer) { const p = snapWire(pointer); s += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="${Y}" pointer-events="none"/>`; }
+  // the part about to be placed
+  if (ghost?.g) s += `<g opacity=".55" pointer-events="none">${D.circuit({ parts: { [ghost.id]: ghost.g } }, { [ghost.id]: simPart(ghost.id, ghost.part) }, { values: { [ghost.id]: 0.5 } })}</g>`;
+  if (ghost?.mark) s += `<g pointer-events="none">${ghost.mark}</g>`;
+  sheet.innerHTML = s;
+  sheet.dataset.tool = tool;
+  $("hint").innerHTML = hint();
+}
+function hint() {
+  if (tool === "wire") return wiring ? "Click to turn a corner. Click a pin or another wire to finish, or press Esc." : "Click a pin or a wire end to start a wire. Wires that cross don't connect; a wire that ends on another one does.";
+  if (KINDS[tool]) return `Click to place a ${KINDS[tool].name.toLowerCase()}. Press R to turn it first.`;
+  if (tool === "ground") return "Click on a wire end or pin to connect it to ground.";
+  if (tool === "label" || tool === "out") return "Click on a wire end or pin. Every label with the same text is the same point, so you don't need to draw a wire there.";
+  return "Pick a part from the toolbar and click to place it. Drag parts to move them; their wires follow. Select a part to choose its value.";
+}
+
+// Geometry.
+const snap = ([x, y]) => [Math.round(x / GRID) * GRID, Math.round(y / GRID) * GRID];
+function where(e) { const p = sheet.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(sheet.getScreenCTM().inverse()); return [q.x, q.y]; }
+function points() { // everything a wire can end on
+  const d = design.drawing, out = pinList().map((q) => q.p);
+  for (const w of d.wires) for (let i = 0; i < w.length; i += 2) out.push([w[i], w[i + 1]]);
+  for (const [x, y] of [...d.labels, ...d.grounds]) out.push([x, y]);
+  return out;
+}
+function segments() { const out = []; for (const w of design.drawing.wires) for (let i = 0; i + 3 < w.length; i += 2) out.push([[w[i], w[i + 1]], [w[i + 2], w[i + 3]]]); return out; }
+function onSegment(p, [a, b]) { return (b[0] - a[0]) * (p[1] - a[1]) === (b[1] - a[1]) * (p[0] - a[0]) && Math.min(a[0], b[0]) <= p[0] && p[0] <= Math.max(a[0], b[0]) && Math.min(a[1], b[1]) <= p[1] && p[1] <= Math.max(a[1], b[1]); }
+function snapWire(raw) { // the nearest pin or wire point, else a point on a wire, else the grid
+  let best = null, dist = 10;
+  for (const p of points()) { const d = Math.hypot(p[0] - raw[0], p[1] - raw[1]); if (d < dist) { dist = d; best = p; } }
+  if (best) return best;
+  const g = snap(raw);
+  for (const [a, b] of segments()) {
+    if (a[0] === b[0] && Math.abs(raw[0] - a[0]) < 7 && g[1] >= Math.min(a[1], b[1]) && g[1] <= Math.max(a[1], b[1])) return [a[0], g[1]];
+    if (a[1] === b[1] && Math.abs(raw[1] - a[1]) < 7 && g[0] >= Math.min(a[0], b[0]) && g[0] <= Math.max(a[0], b[0])) return [g[0], a[1]];
+  }
+  return g;
+}
+const connects = (p) => points().some((q) => same(p, q)) || segments().some((s) => onSegment(p, s));
+function route(a, b) { // right-angled: along the longer way first
+  if (a[0] === b[0] || a[1] === b[1]) return [b];
+  return Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) ? [[b[0], a[1]], b] : [[a[0], b[1]], b];
+}
+function tidy(w) { // drop repeated points and corners that aren't corners
+  const pts = [];
+  for (let i = 0; i < w.length; i += 2) { const p = [w[i], w[i + 1]]; if (!pts.length || !same(pts.at(-1), p)) pts.push(p); }
+  for (let i = pts.length - 2; i > 0; i--) { const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]]; if ((b[0] - a[0]) * (c[1] - b[1]) === (b[1] - a[1]) * (c[0] - b[0])) pts.splice(i, 1); }
+  return pts.length < 2 ? null : pts.flat();
+}
+// Move wire ends that sat on moved points, keeping the wire square: the next corner moves with them.
+function stretch(w, moves) {
+  const pts = []; for (let i = 0; i < w.length; i += 2) pts.push([w[i], w[i + 1]]);
+  const to = pts.map((p) => moves.get(key(p)));
+  if (to[0] && to.at(-1) && pts.length === 2 || to.every(Boolean)) return pts.map((p, i) => to[i] || p).flat();
+  const out = pts.map((p) => [...p]);
+  for (const end of [0, pts.length - 1]) {
+    const n = to[end];
+    if (!n) continue;
+    const near = end === 0 ? 1 : pts.length - 2, a = pts[end], b = pts[near], fixed = near === 0 || near === pts.length - 1;
+    out[end] = [...n];
+    if (same(n, a)) continue;
+    if (fixed) { // a straight wire to something that stayed put: jog at the moved end, so the line stays where it was
+      const b2 = out[near], corner = a[1] === b[1] ? [n[0], b2[1]] : [b2[0], n[1]];
+      if (!same(corner, n) && !same(corner, b2)) out.splice(end === 0 ? 1 : out.length - 1, 0, corner);
+    } else if (a[1] === b[1]) out[near][1] = n[1];
+    else if (a[0] === b[0]) out[near][0] = n[0];
+  }
+  return out.flat();
+}
+function moveWiresWith(moves) {
+  const d = design.drawing;
+  d.wires = d.wires.map((w) => tidy(stretch(w, moves))).filter(Boolean);
+  for (const list of [d.labels, d.grounds]) for (const l of list) { const n = moves.get(key(l)); if (n) { l[0] = n[0]; l[1] = n[1]; } }
+}
+function shift(g, dx, dy) { // a part's place, moved
+  const m = ([x, y]) => [x + dx, y + dy], out = JSON.parse(JSON.stringify(g));
+  if (g.at) out.at = m(g.at);
+  if (g.from) { out.from = m(g.from); out.to = m(g.to); }
+  if (g.wiper) { out.wiper.reach += g.from[0] === g.to[0] ? dx : dy; out.wiper.then = (g.wiper.then || []).map(m); }
+  return out;
+}
+function turn(g) { // a quarter turn clockwise about the middle
+  const c = [(g.from[0] + g.to[0]) / 2, (g.from[1] + g.to[1]) / 2], r = ([x, y]) => [c[0] - (y - c[1]), c[1] + (x - c[0])];
+  const out = { ...JSON.parse(JSON.stringify(g)), from: r(g.from), to: r(g.to) };
+  delete out.label;
+  if (g.wiper) {
+    const vertical = g.from[0] === g.to[0], reach = r(vertical ? [g.wiper.reach, c[1]] : [c[0], g.wiper.reach]);
+    out.wiper = { side: { down: "left", up: "right", right: "down", left: "up" }[g.wiper.side] || "down", reach: vertical ? reach[1] : reach[0], then: (g.wiper.then || []).map(r) };
+  }
+  return out;
+}
+function place(kind, at) { // where a new part goes, centred on `at`
+  const [x, y] = at;
+  if (kind === "transistor" || kind === "opamp") return { at: [x, y] };
+  if (kind === "battery" || kind === "input") return { from: [x, y - 30], to: [x, y + 30] };
+  if (kind === "pot") return { from: [x - 40, y], to: [x + 40, y], wiper: { side: "down", reach: y + 30, then: [[x, y + 30]] } };
+  return { from: [x - 30, y], to: [x + 30, y] };
+}
+function freshId(prefix) { let n = 1; while (design.parts[prefix + n]) n++; return prefix + n; }
+
+// ---------- changes, undo, drafts ----------
+function change(fn, keepFuture = false) {
+  undos.push(JSON.stringify(design));
+  if (undos.length > 200) undos.shift();
+  if (!keepFuture) redos = [];
+  fn();
+  dirty = true;
+  refresh();
+  keepDraft();
+}
+function undo() { if (!undos.length) return; redos.push(JSON.stringify(design)); design = JSON.parse(undos.pop()); selected = null; dirty = true; refresh(); keepDraft(); }
+function redo() { if (!redos.length) return; undos.push(JSON.stringify(design)); design = JSON.parse(redos.pop()); selected = null; dirty = true; refresh(); keepDraft(); }
+function keepDraft(extra = {}) { try { localStorage.setItem(DRAFT, JSON.stringify({ design, savedId, dirty, ...extra })); } catch { /* storage off: no draft */ } }
+function readDraft() { try { return JSON.parse(localStorage.getItem(DRAFT)); } catch { return null; } }
+function load(d, id = null, msg = "") {
+  if (location.search) window.history.replaceState(null, "", location.pathname); // a reload brings back this draft, not the link it came from
+  design = d; savedId = id; dirty = false; undos = []; redos = []; selected = null; wiring = null; ghost = null; setTool("select");
+  $("name").value = design.name;
+  $("level").value = String(design.input_volts);
+  refresh(); keepDraft(); status(msg);
+}
+function refresh() {
+  analyse(); fit(); draw(); inspector(); knobs(); problems(); parts(); curve(); sound();
+  $("undo").disabled = !undos.length; $("redo").disabled = !redos.length;
+  $("rotate").disabled = !(selected?.type === "part" && design.drawing.parts[selected.id]?.from) && !(KINDS[tool] && tool !== "transistor" && tool !== "opamp");
+  $("delete").disabled = !selected;
+  $("save").textContent = dirty || !savedId ? "Save" : "Saved";
+}
+function status(t) { $("status").textContent = t; }
+
+// ---------- the panel ----------
+function options(list, current, show) { return list.map((v) => `<option value="${v}"${P.same(v, current) ? " selected" : ""}>${esc(show(v))}</option>`).join(""); }
+function inspector() {
+  const el = $("inspector");
+  if (!selected) {
+    el.innerHTML = `<h2>${esc(design.name)}</h2><p>Every part here is one you can buy, in the values it's made in. Select a part to change it; its wires follow when you drag it.</p>
+      <p class="small">Shortcuts: W wire, R turn, Delete, Esc to stop, Ctrl+Z undo. Arrow keys move a selected part.</p>`;
+    return;
+  }
+  if (selected.type === "wire") { el.innerHTML = `<h2>A wire</h2><p>Joins everything along it. Where three or more things meet, the editor puts a dot.</p><p><button data-act="delete">Delete this wire</button></p>`; return; }
+  if (selected.type === "ground") { el.innerHTML = `<h2>Ground</h2><p>The battery's minus side. Every ground symbol is the same point.</p><p><button data-act="delete">Delete</button></p>`; return; }
+  if (selected.type === "label") {
+    const [, , t, a] = design.drawing.labels[selected.i], names = [...new Set(["+9 V", "4.5 V", "Out", ...design.drawing.labels.map((l) => l[2])])];
+    el.innerHTML = `<h2>Label</h2><p>Connects without a wire: every label with the same text is one point. <b>Out</b> is where the pedal's signal leaves.</p>
+      <div class="field"><label for="labeltext">Text</label><input id="labeltext" data-field="label" list="labelnames" value="${esc(t)}" maxlength="40"><datalist id="labelnames">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist></div>
+      <div class="field"><label for="labelside">Text sits</label><select id="labelside" data-field="anchor">${[["start", "Right of the point"], ["end", "Left of the point"], ["above", "Above"], ["below", "Below"]].map(([v, n]) => `<option value="${v}"${v === a ? " selected" : ""}>${n}</option>`).join("")}</select></div>
+      <p><button data-act="delete">Delete</button></p>`;
+    return;
+  }
+  const pid = selected.id, p = design.parts[pid], g = design.drawing.parts[pid];
+  let h = `<h2>${esc(pid)} <span class="kind">${esc(KIND_NAMES[p.kind])}</span></h2>`;
+  if (p.why) h += `<p>${esc(p.why)}</p>`;
+  h += `<div class="field"><label for="short">Name on the drawing</label><input id="short" data-field="short" value="${esc(g.short ?? "")}" maxlength="24"></div>`;
+  if (p.stand_in) h += `<p class="small"><b>A stand-in:</b> ${esc(p.stand_in)} It isn't on the parts list, and its value stays as the lesson set it.</p>`;
+  else if (p.kind === "resistor") h += field("Value", "value", options(cat.resistor.values, p.value, (v) => P.show("resistor", v)), true);
+  else if (p.kind === "capacitor") {
+    const t = P.capacitorType(p);
+    h += `<div class="field"><label for="f-type">Type</label><select id="f-type" data-field="type">${Object.keys(cat.capacitor).map((k) => `<option value="${k}"${k === t ? " selected" : ""}>${k[0].toUpperCase() + k.slice(1)}</option>`).join("")}</select></div>`;
+    h += field("Value", "value", options(cat.capacitor[t].values, p.value, (v) => P.show("capacitor", v)), true);
+    h += `<p class="small">${esc(cat.capacitor[t].description)}. ${esc(cat.capacitor[t].note || "")}</p>`;
+  } else if (p.kind === "pot") {
+    h += field("Track", "value", options(cat.pot.values, p.value, (v) => P.show("pot", v)), true);
+    h += `<div class="field"><label for="f-taper">Taper</label><select id="f-taper" data-field="taper">${Object.entries(cat.pot.tapers).map(([k, letter]) => `<option value="${k}"${k === (p.taper || "linear") ? " selected" : ""}>${letter}: ${k}</option>`).join("")}</select></div>`;
+    h += `<p class="small">The knob itself is under the circuit's knobs, below.</p>`;
+  } else if (p.kind === "battery") h += field("Voltage", "value", options(cat.battery.values, p.value, (v) => P.show("battery", v)));
+  else if (SEMIS.includes(p.kind)) {
+    const list = Object.keys(cat[p.kind]), e = cat[p.kind][p.part];
+    h += `<div class="field"><label for="f-part">Part</label><select id="f-part" data-field="part">${p.part ? "" : `<option value="">${esc(p.model?.name || "?")}</option>`}${list.map((n) => `<option value="${n}"${n === p.part ? " selected" : ""}>${n}</option>`).join("")}</select></div>`;
+    if (e) h += `<p class="small">${esc(e.description)}. ${esc(e.note || "")}</p>`;
+    if (p.kind === "opamp") {
+      h += `<div class="field"><label for="f-power">Power from the label</label><input id="f-power" data-field="power" value="${esc(g.power || "+9 V")}" maxlength="40"></div>`;
+      h += `<p><button data-act="flip">Swap the + and − inputs</button></p>`;
+    }
+  } else if (p.kind === "input") h += `<p class="small">Your guitar. Choose how hot its pickups are next to Play.</p>`;
+  else if (p.kind === "source") h += `<p class="small">An ideal ${+p.value.toPrecision(3)} V supply, so the lessons can skip building one. A real pedal makes it from the battery with two resistors and a capacitor, as in lesson 10. It isn't on the parts list.</p>`;
+  h += `<p class="row">${g.from ? `<button data-act="rotate">Turn</button>` : ""}<button data-act="delete">Delete ${esc(pid)}</button></p>`;
+  el.innerHTML = h;
+}
+function field(label, name, opts, steps = false) {
+  const sel = `<select id="f-${name}" data-field="${name}">${opts}</select>`;
+  return `<div class="field"><label for="f-${name}">${label}</label>${steps ? `<span class="stepper"><button data-step="-1" aria-label="One value lower">‹</button>${sel}<button data-step="1" aria-label="One value higher">›</button></span>` : sel}</div>`;
+}
+function knobs() {
+  const pots = Object.entries(design.parts).filter(([, p]) => p.kind === "pot");
+  $("knobs").hidden = !pots.length;
+  const was = document.activeElement?.dataset?.knob;
+  $("knobs").innerHTML = `<h2>Knobs</h2>` + pots.map(([pid, p]) => {
+    const name = design.drawing.parts[pid]?.short || pid, at = (p.position * 10).toFixed(1);
+    return `<div class="ctl"><label class="top" for="k-${pid}"><span>${esc(name)}</span><output id="ko-${pid}">${at}</output></label>
+      <input type="range" id="k-${pid}" data-knob="${pid}" min="0" max="1000" value="${Math.round(p.position * 1000)}" aria-valuetext="${at} of 10"></div>`;
+  }).join("");
+  if (was) $("k-" + was)?.focus();
+}
+function problems() {
+  const list = model.problems;
+  $("problems").innerHTML = list.length ? list.map((p, i) => `<li>${p.at ? `<button class="link" data-problem="${i}">Show</button> ` : ""}${esc(p.text)}</li>`).join("")
+    : `<li class="ok">The drawing is complete and the circuit works out. Press Play to hear it.</li>`;
+}
+function parts() {
+  const rows = model.bom;
+  $("bom").innerHTML = rows.length ? `<table class="bom"><thead><tr><th>Qty</th><th>Part</th><th>What it is</th><th>Where</th></tr></thead><tbody>` +
+    rows.map((r) => `<tr><td>${r.quantity}</td><td><b>${esc(r.part)}</b></td><td>${esc(r.description)}${r.note ? `<br><span class="small">${esc(r.note)}</span>` : ""}</td><td>${esc(r.refs.join(", "))}</td></tr>`).join("") + `</tbody></table>`
+    : `<p class="small">No parts yet.</p>`;
+  $("csv").disabled = !rows.length;
+  const off = Object.entries(design.parts).filter(([, p]) => !P.isPart(p)).map(([pid, p]) => p.kind === "input" ? `${pid} (your guitar)` : p.kind === "source" ? `${pid} (an ideal reference; see lesson 10 to build one)` : `${pid} (a stand-in)`);
+  $("notlisted").textContent = `Not on the list: ${off.length ? off.join(", ") + ", and " : ""}the jacks, footswitch, battery clip, enclosure and wire.`;
+}
+function curve() {
+  const W = 600, H = 230, x0 = 44, x1 = W - 10, y0 = 12, y1 = H - 30;
+  if (!model.doc) { $("curve").innerHTML = D.tx(W / 2, H / 2, "Fix the problems listed under Check to see the curve.", SOFT, "middle", 15); return; }
+  const db = model.gain.map((g) => 20 * Math.log10(Math.max(g, 1e-9))), hi = Math.max(10, Math.ceil(Math.max(...db) / 10) * 10), lo = hi - 50;
+  const X = (f) => x0 + (x1 - x0) * Math.log(f / FREQS[0]) / Math.log(FREQS.at(-1) / FREQS[0]);
+  const Yv = (d) => y0 + (y1 - y0) * (hi - Math.max(lo, Math.min(hi, d))) / (hi - lo);
+  let s = "";
+  for (let d = hi; d >= lo; d -= 10) s += D.ln(`M${x0} ${Yv(d)}H${x1}`, "#ffffff22", 1) + D.tx(x0 - 6, Yv(d) + 5, d ? d : "0 dB", SOFT, "end", 12);
+  for (const f of [100, 1000, 10000]) s += D.ln(`M${X(f)} ${y0}V${y1}`, "#ffffff22", 1) + D.tx(X(f), y1 + 18, f >= 1000 ? f / 1000 + " kHz" : f + " Hz", SOFT, "middle", 12);
+  s += D.ln("M" + FREQS.map((f, i) => `${X(f).toFixed(1)} ${Yv(db[i]).toFixed(1)}`).join("L"), Y, 3.5);
+  $("curve").innerHTML = s;
+}
+
+// ---------- sound ----------
+const worker = new Worker("editor-worker.js");
+let ctx, on = false, startAt = 0, live = null, busy = false, bypass = false, riff = "lead", playing = null, timer = null;
+const loads = {};
+worker.onerror = () => say("The sound engine couldn't start. Reload the page to try again.");
+function say(t) { $("msg").textContent = t; }
+async function loadRiff(name, as) { // stored in the worker as `as`: the riff at this pickup level
+  const f = await fetch(`audio/${name}.wav`);
+  if (!f.ok) throw Error(f.status);
+  const d = new DataView(await f.arrayBuffer()), x = new Float32Array((d.byteLength - 44) / 2);
+  let top = 0;
+  for (let i = 0; i < x.length; i++) top = Math.max(top, Math.abs(x[i] = d.getInt16(44 + i * 2, true) / 32768));
+  for (let i = 0; i < x.length; i++) x[i] *= design.input_volts / top;
+  worker.postMessage({ riff: as, samples: x });
+}
+const riffKey = () => `${riff}@${design.input_volts}`;
+const wanted = () => (bypass ? `${riffKey()}|dry` : model.doc ? `${riffKey()}|${JSON.stringify(model.doc)}` : null);
+function sound() { // after any change: render the new version soon, if it's playing
+  if (!on) return;
+  clearTimeout(timer);
+  timer = setTimeout(pump, 200);
+  if (!bypass && !model.doc) say("The circuit can't play until the problems under Check are fixed.");
+}
+async function pump() {
+  if (busy || !on) return;
+  const want = wanted();
+  if (!want || want === playing) return;
+  busy = true;
+  const r = riffKey();
+  try { await (loads[r] ??= loadRiff(riff, r)); } catch {
+    busy = false; delete loads[r]; stop(); drawPlayer();
+    return say("The riff couldn't load. Check your connection, then press Play to try again.");
+  }
+  const slow = setTimeout(() => say("Updating the sound…"), 400);
+  worker.onmessage = ({ data }) => {
+    clearTimeout(slow);
+    busy = false;
+    if (data.failed) say("The solver couldn't play this circuit. Check the wiring under Check.");
+    else { say(""); if (on) { swap(data.audio); playing = data.key; } }
+    pump();
+  };
+  worker.postMessage({ key: want, riff: r, bypass, doc: bypass ? null : model.doc });
+}
+function swap(audio) {
+  const t = ctx.currentTime + 0.02, old = live;
+  const buf = ctx.createBuffer(1, audio.length, S.RATE), src = ctx.createBufferSource(), env = ctx.createGain();
+  buf.copyToChannel(audio, 0);
+  src.buffer = buf; src.loop = true; src.connect(env).connect(ctx.destination);
+  env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(1, t + 0.03);
+  src.start(t, (((t - startAt) % buf.duration) + buf.duration) % buf.duration);
+  live = { src, env };
+  if (old) fade(old, t);
+}
+function fade(v, t) { v.env.gain.cancelScheduledValues(t); v.env.gain.setTargetAtTime(0, t, 0.01); v.src.stop(t + 0.08); }
+function stop() { on = false; playing = null; if (live && ctx) fade(live, ctx.currentTime); live = null; say(""); }
+function play() {
+  if (on) { stop(); return drawPlayer(); }
+  if (!bypass && !model.doc) return say("Fix the problems under Check first, then press Play.");
+  on = true; drawPlayer();
+  say("Loading the riff…");
+  if (navigator.audioSession) navigator.audioSession.type = "playback"; // keep sound on when an iPhone is on silent
+  if (ctx && ctx.state !== "running" && ctx.state !== "suspended") { ctx.close().catch(() => {}); ctx = null; }
+  ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+  ctx.resume().catch(() => {});
+  startAt = ctx.currentTime + 0.02;
+  pump();
+}
+function drawPlayer() {
+  $("play").textContent = on ? "Stop" : "Play";
+  for (const b of document.querySelectorAll("[data-riff]")) b.setAttribute("aria-pressed", b.dataset.riff === riff);
+  $("bypass").setAttribute("aria-pressed", bypass);
+}
+
+// ---------- tools and the pointer ----------
+function setTool(t) {
+  tool = t; wiring = null; ghost = null; turns = 0;
+  for (const b of document.querySelectorAll("[data-tool]")) b.setAttribute("aria-pressed", b.dataset.tool === t);
+  if (design) draw();
+}
+function ghostAt(raw) {
+  ghost = null;
+  if (!raw) return;
+  if (KINDS[tool]) {
+    const at = snap(raw);
+    let g = place(tool, at);
+    for (let i = 0; i < turns; i++) if (g.from) g = turn(g);
+    ghost = { id: "__new", part: KINDS[tool].make(), g: { ...g, short: "" } };
+  } else if (tool === "ground" || tool === "label" || tool === "out") {
+    const [x, y] = snapWire(raw);
+    ghost = { mark: tool === "ground" ? D.ln(`M${x} ${y}v6M${x - 14} ${y + 6}h28M${x - 9} ${y + 12}h18M${x - 4} ${y + 18}h8`, Y) : `<circle cx="${x}" cy="${y}" r="3" fill="${Y}"/>` + D.tx(x + 7, y + 5, esc(tool === "out" ? "Out" : labelText), Y, "start", 13) };
+  }
+}
+function hitAt(e) {
+  const t = e.target.closest?.("[data-id],[data-wire],[data-label],[data-ground]");
+  if (!t) return null;
+  if (t.dataset.id) return { type: "part", id: t.dataset.id };
+  if (t.dataset.wire) return { type: "wire", i: +t.dataset.wire };
+  if (t.dataset.label) return { type: "label", i: +t.dataset.label };
+  return { type: "ground", i: +t.dataset.ground };
+}
+sheet.addEventListener("pointerdown", (e) => {
+  if (e.button && e.button !== 0) return;
+  const raw = where(e);
+  pointer = raw;
+  if (tool === "wire") { e.preventDefault(); return wireClick(raw); }
+  if (KINDS[tool]) {
+    ghostAt(raw);
+    const id = freshId(KINDS[tool].prefix), g = { ...ghost.g, short: id };
+    change(() => { design.parts[id] = KINDS[tool].make(); design.drawing.parts[id] = g; selected = { type: "part", id }; });
+    if (!e.shiftKey) setTool("select");
+    return;
+  }
+  if (tool === "ground") { const p = snapWire(raw); change(() => { design.drawing.grounds.push(p); selected = { type: "ground", i: design.drawing.grounds.length - 1 }; }); if (!e.shiftKey) setTool("select"); return; }
+  if (tool === "label" || tool === "out") {
+    const p = snapWire(raw), text = tool === "out" ? "Out" : labelText;
+    change(() => { design.drawing.labels.push([p[0], p[1], text, "start"]); selected = { type: "label", i: design.drawing.labels.length - 1 }; });
+    if (!e.shiftKey) setTool("select");
+    if (text !== "Out") $("labeltext")?.select();
+    return;
+  }
+  // select, and maybe start dragging
+  const hit = hitAt(e);
+  selected = hit;
+  if (hit && hit.type !== "wire") {
+    const start = snap(raw), before = JSON.stringify(design);
+    const from = hit.type === "part" ? pinList().filter((q) => q.pid === hit.id).map((q) => q.p) : [hit.type === "label" ? design.drawing.labels[hit.i] : design.drawing.grounds[hit.i]].map(([x, y]) => [x, y]);
+    drag = { hit, start, before, from, geo: hit.type === "part" ? JSON.parse(JSON.stringify(design.drawing.parts[hit.id])) : null, wires: JSON.parse(JSON.stringify(design.drawing.wires)), labels: JSON.parse(JSON.stringify(design.drawing.labels)), grounds: JSON.parse(JSON.stringify(design.drawing.grounds)), moved: false };
+    sheet.setPointerCapture(e.pointerId);
+  }
+  refresh();
+});
+sheet.addEventListener("pointermove", (e) => {
+  pointer = where(e);
+  if (drag) {
+    const [x, y] = snap(pointer), dx = x - drag.start[0], dy = y - drag.start[1], d = design.drawing;
+    if (!dx && !dy && !drag.moved) return;
+    drag.moved = true;
+    d.wires = JSON.parse(JSON.stringify(drag.wires)); d.labels = JSON.parse(JSON.stringify(drag.labels)); d.grounds = JSON.parse(JSON.stringify(drag.grounds));
+    if (drag.hit.type === "part") d.parts[drag.hit.id] = shift(drag.geo, dx, dy);
+    moveWiresWith(new Map(drag.from.map((p) => [key(p), [p[0] + dx, p[1] + dy]])));
+    if (drag.hit.type === "label") { const l = d.labels[drag.hit.i]; l[0] = drag.from[0][0] + dx; l[1] = drag.from[0][1] + dy; }
+    if (drag.hit.type === "ground") d.grounds[drag.hit.i] = [drag.from[0][0] + dx, drag.from[0][1] + dy];
+    analyse(); draw();
+    return;
+  }
+  if (tool !== "select") { ghostAt(pointer); draw(); }
+});
+function endDrag() {
+  if (!drag) return;
+  const was = drag; drag = null;
+  if (was.moved) { undos.push(was.before); redos = []; dirty = true; keepDraft(); }
+  refresh();
+}
+sheet.addEventListener("pointerup", endDrag);
+sheet.addEventListener("pointercancel", endDrag);
+sheet.addEventListener("pointerleave", () => { if (!drag) { pointer = null; ghost = null; draw(); } });
+sheet.addEventListener("dblclick", () => { if (wiring) finishWire(); });
+function wireClick(raw) {
+  const p = snapWire(raw);
+  if (!wiring) { wiring = [p]; return draw(); }
+  if (same(p, wiring.at(-1))) return finishWire();
+  wiring.push(...route(wiring.at(-1), p));
+  if (connects(p)) finishWire(); else draw();
+}
+function finishWire() {
+  const w = wiring && tidy(wiring.flat());
+  wiring = null;
+  if (w) change(() => { design.drawing.wires.push(w); selected = null; });
+  else draw();
+}
+function remove() {
+  if (!selected) return;
+  const s = selected;
+  change(() => {
+    const d = design.drawing;
+    if (s.type === "part") { delete design.parts[s.id]; delete d.parts[s.id]; }
+    if (s.type === "wire") d.wires.splice(s.i, 1);
+    if (s.type === "label") d.labels.splice(s.i, 1);
+    if (s.type === "ground") d.grounds.splice(s.i, 1);
+    selected = null;
+  });
+}
+function rotate() {
+  if (KINDS[tool]) { turns = (turns + 1) % 4; ghostAt(pointer); return draw(); }
+  if (selected?.type !== "part") return;
+  const id = selected.id, g = design.drawing.parts[id];
+  if (!g.from) return;
+  change(() => {
+    const was = pinList().filter((q) => q.pid === id);
+    design.drawing.parts[id] = turn(g);
+    const now = X.pinPoints(model.parts[id], design.drawing.parts[id]);
+    moveWiresWith(new Map(was.map((q) => [key(q.p), now[q.pin]]).filter(([, n]) => n)));
+  });
+}
+function nudge(dx, dy) {
+  if (selected?.type !== "part") return;
+  const id = selected.id, was = pinList().filter((q) => q.pid === id).map((q) => q.p);
+  change(() => { design.drawing.parts[id] = shift(design.drawing.parts[id], dx, dy); moveWiresWith(new Map(was.map((p) => [key(p), [p[0] + dx, p[1] + dy]]))); });
+}
+
+// ---------- events ----------
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  if (t.dataset.tool) setTool(t.dataset.tool === tool && tool !== "select" ? "select" : t.dataset.tool);
+  else if (t.id === "rotate" || t.dataset.act === "rotate") rotate();
+  else if (t.id === "delete" || t.dataset.act === "delete") remove();
+  else if (t.id === "undo") undo();
+  else if (t.id === "redo") redo();
+  else if (t.dataset.act === "flip") { const g = design.drawing.parts[selected.id]; change(() => { g.flip = !g.flip; }); }
+  else if (t.dataset.step) {
+    const p = design.parts[selected.id], list = p.kind === "capacitor" ? cat.capacitor[P.capacitorType(p)].values : cat[p.kind].values;
+    const i = list.findIndex((v) => P.same(v, p.value)), next = list[Math.max(0, Math.min(list.length - 1, i + +t.dataset.step))];
+    if (!P.same(next, p.value)) change(() => { p.value = next; });
+  }
+  else if (t.dataset.problem) { const at = model.problems[+t.dataset.problem].at; flash(at); }
+  else if (t.id === "play") play();
+  else if (t.dataset.riff) { riff = t.dataset.riff; playing = null; drawPlayer(); pump(); }
+  else if (t.id === "bypass") { bypass = !bypass; playing = null; drawPlayer(); if (on) pump(); }
+  else if (t.id === "csv") downloadCsv();
+  else if (t.id === "new") { if (!dirty || confirm("Start a new design? Your current one isn't saved.")) load(blank()); }
+  else if (t.id === "open") openDialog();
+  else if (t.id === "save") save();
+  else if (t.id === "download") downloadDesign();
+  else if (t.id === "openfile") $("file").click();
+  else if (t.dataset.lesson) openLesson(t.dataset.lesson);
+  else if (t.dataset.design) openSaved(t.dataset.design);
+  else if (t.dataset.forget) forget(t.dataset.forget, t.dataset.name);
+  else if (t.dataset.signin) { keepDraft(); A.signIn(); }
+});
+function flash(at) {
+  const [x, y] = at, c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", 24); c.setAttribute("fill", "none"); c.setAttribute("stroke", RED); c.setAttribute("stroke-width", 4); c.classList.add("flash");
+  sheet.appendChild(c);
+  sheet.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  setTimeout(() => c.remove(), 1600);
+}
+document.addEventListener("change", (e) => {
+  const f = e.target.dataset.field;
+  if (e.target.id === "file") return openFile(e.target.files[0]);
+  if (e.target.id === "level") { change(() => { design.input_volts = +e.target.value; }); playing = null; return; }
+  if (e.target.id === "name") { change(() => { design.name = e.target.value.trim().slice(0, 100) || "My pedal"; }); return; }
+  if (e.target.dataset.knob) { undos.push(JSON.stringify({ ...design, parts: { ...design.parts, [e.target.dataset.knob]: { ...design.parts[e.target.dataset.knob], position: knobWas } } })); dirty = true; keepDraft(); refresh(); return; }
+  if (!f || !selected) return;
+  const v = e.target.value;
+  if (selected.type === "label") {
+    const l = design.drawing.labels[selected.i];
+    if (f === "label") { const t = v.trim().slice(0, 40); if (t) { labelText = t === "Out" ? labelText : t; change(() => { l[2] = t; }); } else inspector(); }
+    if (f === "anchor") change(() => { l[3] = v; });
+    return;
+  }
+  const p = design.parts[selected.id], g = design.drawing.parts[selected.id];
+  change(() => {
+    if (f === "value") { if (p.kind === "capacitor") p.type = P.capacitorType(p); p.value = +v; }
+    if (f === "type") { p.type = v; p.value = P.nearest(cat.capacitor[v].values, p.value); }
+    if (f === "taper") p.taper = v;
+    if (f === "part") p.part = v, delete p.model;
+    if (f === "short") g.short = v.slice(0, 24);
+    if (f === "power") g.power = v.trim() || "+9 V";
+  });
+});
+let knobWas = null;
+document.addEventListener("pointerdown", (e) => { if (e.target.dataset?.knob) knobWas = design.parts[e.target.dataset.knob].position; });
+document.addEventListener("focusin", (e) => { if (e.target.dataset?.knob) knobWas = design.parts[e.target.dataset.knob].position; });
+document.addEventListener("input", (e) => {
+  const pid = e.target.dataset.knob;
+  if (!pid) return;
+  const p = design.parts[pid], at = (e.target.value / 100).toFixed(1);
+  p.position = e.target.value / 1000;
+  $("ko-" + pid).textContent = at; e.target.setAttribute("aria-valuetext", `${at} of 10`);
+  analyse(); draw(); curve(); sound();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input,select,textarea,dialog")) return;
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
+  if (mod && k === "y") { e.preventDefault(); return redo(); }
+  if (mod) return;
+  if (k === "escape") { if (wiring) { wiring = null; return draw(); } setTool("select"); selected = null; return refresh(); }
+  if (k === "w") return setTool("wire");
+  if (k === "r") return rotate();
+  if (k === "delete" || k === "backspace") { e.preventDefault(); return remove(); }
+  const arrows = { arrowleft: [-GRID, 0], arrowright: [GRID, 0], arrowup: [0, -GRID], arrowdown: [0, GRID] };
+  if (arrows[k] && selected?.type === "part") { e.preventDefault(); nudge(...arrows[k]); }
+});
+document.addEventListener("visibilitychange", () => { if (on && ctx && !document.hidden && ctx.state !== "running") ctx.resume().catch(() => {}); });
+
+// ---------- files, the account, and the course ----------
+const fileName = (s) => (s.replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " ").trim() || "My pedal");
+function download(name, type, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function downloadCsv() { download(`${fileName(design.name)} parts list.csv`, "text/csv", P.csv(model.bom)); }
+function downloadDesign() { download(`${fileName(design.name)}.json`, "application/json", JSON.stringify({ ...design, drawing: { ...design.drawing } }, null, 1)); status("Downloaded. Open it again with Open…, then Choose a file."); }
+async function openFile(file) {
+  $("file").value = "";
+  if (!file) return;
+  if (file.size > 256 * 1024) return status("That file is too big to be a design.");
+  try { load(clean(JSON.parse(await file.text())), null, `Opened ${file.name}.`); $("opener").close(); }
+  catch (e) { status(e instanceof SyntaxError ? "That file isn't a design: it isn't JSON." : e.message); }
+}
+async function openLesson(id, quiet = false) {
+  if (!quiet && dirty && !confirm("Open this circuit? Your current design isn't saved.")) return;
+  try {
+    const r = await fetch(`lessons/${encodeURIComponent(id)}.json`);
+    if (!r.ok) throw Error();
+    load(fromLesson(await r.json()), null, "Opened from the course. Change anything you like: the lesson stays as it was.");
+    $("opener").open && $("opener").close();
+  } catch { status("That circuit couldn't load. Check your connection and try again."); }
+}
+async function openSaved(id) {
+  if (dirty && !confirm("Open this design? Your current one isn't saved.")) return;
+  status("Opening…");
+  try {
+    const { design: d } = await A.api(`/designs/${encodeURIComponent(id)}`, { waiting: () => status("Waking the database. This takes a few seconds after a quiet spell…") });
+    load(clean(d.doc), d.id, `Opened ${d.name}.`);
+    $("opener").open && $("opener").close();
+  } catch (e) { status(e.message); }
+}
+async function forget(id, name) {
+  if (!confirm(`Delete “${name}” from your account? This can't be undone.`)) return;
+  try { await A.api(`/designs/${encodeURIComponent(id)}`, { method: "DELETE" }); if (savedId === id) { savedId = null; dirty = true; keepDraft(); refresh(); } listMine(); }
+  catch (e) { status(e.message); }
+}
+async function listMine() {
+  const el = $("mine"), c = await A.settings();
+  if (!c) { el.innerHTML = `<p class="small">Saving to an account isn't set up on this copy of the site. Use Download file to keep a design.</p>`; return; }
+  if (!A.signedIn()) { el.innerHTML = `<p class="small">Sign in to see the designs you've saved.</p><p><button data-signin="1">Sign in</button></p>`; return; }
+  el.innerHTML = `<p class="small">Loading your designs…</p>`;
+  try {
+    const { designs } = await A.api("/designs", { waiting: () => { el.innerHTML = `<p class="small">Waking the database. This takes a few seconds after a quiet spell…</p>`; } });
+    el.innerHTML = designs.length ? `<ul class="mine">${designs.map((d) => `<li><button data-design="${esc(d.id)}">${esc(d.name)}</button> <span class="small">${esc(new Date(d.updated_at).toLocaleDateString())}</span> <button class="link" data-forget="${esc(d.id)}" data-name="${esc(d.name)}">Delete</button></li>`).join("")}</ul>` : `<p class="small">Nothing saved yet.</p>`;
+  } catch (e) { el.innerHTML = `<p class="small">${esc(e.message)}</p>`; }
+}
+function openDialog() {
+  $("lessons").innerHTML = course.map((l) => `<button data-lesson="${esc(l.lesson)}"><b>${esc(l.title)}</b></button>`).join("");
+  $("opener").showModal();
+  listMine();
+}
+async function save() {
+  const c = await A.settings();
+  if (!c) return status("Saving to an account isn't set up on this copy of the site. Use Download file to keep your design.");
+  if (!A.signedIn()) { keepDraft({ saveAfterSignIn: true }); status("Sign in to save. Your design will be here when you get back."); return A.signIn(); }
+  status("Saving…");
+  try {
+    const body = { name: design.name, doc: design }, waiting = () => status("Waking the database. This takes a few seconds after a quiet spell…");
+    if (savedId) await A.api(`/designs/${encodeURIComponent(savedId)}`, { method: "PUT", body, waiting });
+    else savedId = (await A.api("/designs", { method: "POST", body, waiting })).design.id;
+    dirty = false; keepDraft(); refresh(); status("Saved to your account.");
+  } catch (e) {
+    if (e instanceof A.SignedOut) { keepDraft({ saveAfterSignIn: true }); return status(e.message); }
+    status(e.message);
+  }
+}
+
+// ---------- start ----------
+(async () => {
+  try {
+    const [c, plan] = await Promise.all([fetch("catalog.json").then((r) => r.json()), fetch("lessons/course.json").then((r) => r.json())]);
+    cat = c; course = plan.lessons.filter((l) => l.lesson);
+  } catch { status("The editor couldn't load. Check your connection and reload the page."); return; }
+  const q = new URLSearchParams(location.search), draft = readDraft();
+  setTool("select"); drawPlayer();
+  const resume = draft?.saveAfterSignIn && A.signedIn(); // back from signing in to save: finish saving
+  if (!resume && q.get("open")) return openLesson(q.get("open"), true);
+  if (!resume && q.get("design") && A.signedIn()) return openSaved(q.get("design"));
+  if (draft?.design) {
+    try {
+      load(clean(draft.design), draft.savedId || null);
+      dirty = !!draft.dirty; keepDraft(); refresh();
+      if (draft.saveAfterSignIn && A.signedIn()) save();
+      return;
+    } catch { /* a draft from an older editor: start fresh */ }
+  }
+  load(blank());
+})();
+}

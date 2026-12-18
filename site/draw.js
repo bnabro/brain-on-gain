@@ -1,0 +1,105 @@
+/* Draws a schematic as SVG from a drawing (a lesson's `drawing:`, or an editor design) and its
+   parts. Shared by the lessons and the editor, so a circuit looks the same in both. */
+(function (root) {
+  const L = "#fff", Y = "#ffe14d", SOFT = "#ffd9d6";
+  const ln = (d, c = L, w = 2.5, x = "") => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${x}/>`;
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const tx = (x, y, s, c = L, a = "middle", z = 14) => `<text x="${x}" y="${y}" fill="${c}" text-anchor="${a}" font-size="${z}">${s}</text>`;
+  const taper = (kind, pos) => root.Circuit.taper(kind, pos);
+
+  function symbol(kind, a, b, c) { // a part drawn between points a and b
+    const [x1, y1] = a, [x2, y2] = b, len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len, nx = -uy, ny = ux;
+    const pt = (t, s = 0) => `${(x1 + ux * t + nx * s).toFixed(1)} ${(y1 + uy * t + ny * s).toFixed(1)}`;
+    const mid = len / 2;
+    if (kind === "resistor" || kind === "pot") {
+      const body = kind === "pot" ? len : Math.min(60, len * 0.8), s0 = mid - body / 2, seg = body / 6;
+      let d = `M${pt(0)}L${pt(s0)}L${pt(s0 + seg / 2, -10)}`;
+      for (let i = 1; i < 6; i++) d += `L${pt(s0 + seg / 2 + seg * i, i % 2 ? 10 : -10)}`;
+      return ln(d + `L${pt(s0 + body)}L${pt(len)}`, c);
+    }
+    if (kind === "capacitor") return ln(`M${pt(0)}L${pt(mid - 5)}M${pt(len)}L${pt(mid + 5)}`, c) + ln(`M${pt(mid - 5, -16)}L${pt(mid - 5, 16)}M${pt(mid + 5, -16)}L${pt(mid + 5, 16)}`, c, 3);
+    if (kind === "inductor") {
+      const body = Math.min(64, len * 0.85), s0 = mid - body / 2, r = body / 8;
+      let d = `M${pt(0)}L${pt(s0)}`;
+      for (let i = 0; i < 4; i++) d += `A${r} ${r} 0 0 ${ux + uy > 0 ? 1 : 0} ${pt(s0 + 2 * r * (i + 1))}`;
+      return ln(d + `L${pt(len)}`, c);
+    }
+    if (kind === "input" || kind === "source" || kind === "battery") {
+      const r = 20;
+      return ln(`M${pt(0)}L${pt(mid - r)}M${pt(mid + r)}L${pt(len)}`, c) + `<circle cx="${pt(mid).split(" ")[0]}" cy="${pt(mid).split(" ")[1]}" r="${r}" fill="none" stroke="${c}" stroke-width="2.5"/>` +
+        (kind === "input" ? ln(`M${pt(mid, -11)}C${pt(mid - 12, -5)} ${pt(mid - 12, 5)} ${pt(mid, 0)}S${pt(mid + 12, 5)} ${pt(mid, 11)}`, c, 2) : tx(+pt(mid).split(" ")[0], +pt(mid).split(" ")[1] + 5, "+", c));
+    }
+    if (kind === "diode") return ln(`M${pt(0)}L${pt(len)}`, c) + `<path d="M${pt(mid - 9, -11)}L${pt(mid - 9, 11)}L${pt(mid + 9)}Z" fill="${c}"/>` + ln(`M${pt(mid + 9, -12)}L${pt(mid + 9, 12)}`, c, 3);
+    return ln(`M${pt(0)}L${pt(len)}`, c);
+  }
+
+  /* drawing: wires, dots, grounds, labels, text, boxes and parts (where each part sits).
+     parts: the circuit's parts (kind, name, taper, model). Options:
+       values     the current settings (a pot's id gives its knob position)
+       hot        a Set of part ids to draw highlighted
+       valueText  (pid) => the value printed under a part
+       between    SVG to put above the wiring but under the parts (the editor's hit areas)
+     Wires, labels and grounds carry data-wire / data-label / data-ground with their index. */
+  function circuit(d, parts, { values = {}, hot = new Set(), valueText = () => "", between = "" } = {}) {
+    const col = (pid) => (hot.has(pid) ? Y : L);
+    let s = "";
+    for (const [x1, y1, x2, y2, label] of d.boxes || []) s += `<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" rx="10" fill="none" stroke="#ffffff33" stroke-dasharray="5 5"/>` + tx(x1 + 8, y1 - 6, esc(label), SOFT, "start", 12);
+    (d.wires || []).forEach((w, i) => { let p = `M${w[0]} ${w[1]}`; for (let k = 2; k < w.length; k += 2) p += `L${w[k]} ${w[k + 1]}`; s += ln(p, L, 2.5, `data-wire="${i}"`); });
+    for (const [x, y] of d.dots || []) s += `<circle cx="${x}" cy="${y}" r="4" fill="${L}"/>`;
+    (d.grounds || []).forEach(([x, y], i) => { s += ln(`M${x} ${y}v6M${x - 14} ${y + 6}h28M${x - 9} ${y + 12}h18M${x - 4} ${y + 18}h8`, L, 2.5, `data-ground="${i}"`); });
+    for (const [x, y, t, a] of d.text || []) s += tx(x, y, esc(t), SOFT, a || "start", 13);
+    // Net labels: text that connects. Every label with the same text is the same point in the circuit.
+    (d.labels || []).forEach(([x, y, t, a = "start"], i) => {
+      const [lx, ly, anchor] = { start: [x + 7, y + 5, "start"], end: [x - 7, y + 5, "end"], above: [x, y - 9, "middle"], below: [x, y + 19, "middle"] }[a];
+      s += `<g data-label="${i}"><circle cx="${x}" cy="${y}" r="2.5" fill="${SOFT}"/>` + tx(lx, ly, esc(t), SOFT, anchor, 13) + `</g>`;
+    });
+    s += between;
+    for (const [pid, g] of Object.entries(d.parts || {})) {
+      const p = parts[pid], c = col(pid);
+      if (!p) continue;
+      const short = esc(g.short ?? ""), val = esc(valueText(pid) ?? ""), aria = esc(p.name || pid);
+      if (p.kind === "transistor") { // centre at g.at: base to the left, collector up, emitter down
+        const [x, y] = g.at, pnp = p.model?.type === "pnp", arrow = pnp ? `M${x + 2} ${y + 13}l3 -12l7 9z` : `M${x + 20} ${y + 50}l-10 -3l5 -8z`;
+        let body = `<circle cx="${x + 4}" cy="${y}" r="27" fill="transparent" stroke="${c}" stroke-width="2"/>` +
+          ln(`M${x - 30} ${y}H${x - 8}M${x - 8} ${y - 16}V${y + 16}`, c, 3) +
+          ln(`M${x - 8} ${y - 8}L${x + 20} ${y - 30}V${y - 50}M${x - 8} ${y + 8}L${x + 20} ${y + 30}V${y + 50}`, c) + `<path d="${arrow}" fill="${c}"/>`;
+        const [dx, dy, anchor] = g.label || [38, 0, "start"];
+        body += tx(x + dx, y + dy - 4, short, c, anchor, 14) + tx(x + dx, y + dy + 13, val, c, anchor, 13);
+        s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${aria}">${body}</g>`;
+        continue;
+      }
+      if (p.kind === "opamp") { // centre at g.at: minus input upper left, plus lower left, output right (flip: true swaps the inputs)
+        const [x, y] = g.at, up = g.flip ? "+" : "−", down = g.flip ? "−" : "+";
+        let body = `<path d="M${x - 35} ${y - 40}V${y + 40}L${x + 40} ${y}Z" fill="transparent" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>` +
+          ln(`M${x - 50} ${y - 20}H${x - 35}M${x - 50} ${y + 20}H${x - 35}M${x + 40} ${y}H${x + 55}`, c) +
+          tx(x - 25, y - 14, up, c, "middle", 18) + tx(x - 25, y + 27, down, c, "middle", 18);
+        const [dx, dy, anchor] = g.label || [0, -52, "middle"];
+        body += tx(x + dx, y + dy, short && val ? `${short} · ${val}` : short || val, c, anchor, 14);
+        s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${aria}">${body}</g>`;
+        continue;
+      }
+      const [a, b] = [g.from, g.to];
+      let body = ln(`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`, "transparent", 22) + symbol(p.kind, a, b, c); // the transparent line: something to tap
+      if (p.kind === "pot" && g.wiper) { // the wiper sits where the knob has put it along the track
+        const pos = pid in values ? values[pid] : p.position ?? 0.5;
+        const share = taper(p.taper, pos), wx = a[0] + (b[0] - a[0]) * share, wy = a[1] + (b[1] - a[1]) * share;
+        const vertical = a[0] === b[0], sgn = g.wiper.side === "right" || g.wiper.side === "down" ? 1 : -1;
+        const tail = vertical ? [wx + 26 * sgn, wy] : [wx, wy + 26 * sgn], tip = vertical ? [wx + 7 * sgn, wy] : [wx, wy + 7 * sgn];
+        const out = vertical ? [g.wiper.reach, wy] : [wx, g.wiper.reach];
+        let path = `M${tail[0]} ${tail[1]}L${out[0]} ${out[1]}`;
+        for (const [x, y] of g.wiper.then || []) path += `L${x} ${y}`;
+        const head = vertical ? `M${tip[0]} ${tip[1]}l${8 * sgn} -6v12z` : `M${tip[0]} ${tip[1]}l-6 ${8 * sgn}h12z`;
+        body += ln(`M${tail[0]} ${tail[1]}L${tip[0]} ${tip[1]}`, c, 3) + `<path d="${head}" fill="${c}"/>` + ln(path);
+      }
+      const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2, vertical = a[0] === b[0];
+      const [dx, dy, anchor] = g.label || (vertical ? [20, 0, "start"] : [0, -30, "middle"]);
+      body += tx(cx + dx, cy + dy - (short && val ? 4 : -5), short, c, anchor, 14) + (val ? tx(cx + dx, cy + dy + (short ? 13 : 5), val, c, anchor, 13) : "");
+      s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${aria}">${body}</g>`;
+    }
+    return s;
+  }
+
+  const api = { circuit, symbol, ln, tx, esc };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.Draw = api;
+})(typeof self !== "undefined" ? self : this);

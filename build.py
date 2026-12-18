@@ -3,6 +3,7 @@
 index.html is the front page, with a live tone knob (circuits/tone-knob).
 overdrive.html is the guided builder, which solves the circuit in the browser.
 tone.html opens up the tone knob, solving circuits/ts-tone/circuit.yaml in the browser.
+editor.html draws circuits from catalog parts (catalog.json), and opens any lesson's circuit.
 quick.html is the original comparison page, rendered here with ngspice."""
 import hashlib
 import json
@@ -72,7 +73,7 @@ def guided(dist):
     (dist / "catalog.json").write_text(json.dumps(catalog.for_browser(), ensure_ascii=False))
     (dist / "config.json").write_text("{}\n")  # accounts off; the pipeline fills this in when it deploys
     stamp = (("{{COMMIT}}", version()), ("{{BUILT}}", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")))
-    for page in ("index.html", "overdrive.html", "tone.html", "learn.html", "course.html"):
+    for page in ("index.html", "overdrive.html", "tone.html", "learn.html", "course.html", "editor.html"):
         text = (dist / page).read_text()
         for mark, value in stamp:
             assert mark in text

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Circuit editor · Your Brain on Gain</title>
+<meta name="claude:search" content="Your Brain on Gain circuit editor: draw a guitar pedal circuit from real parts, hear it played through the circuit, open any circuit from the course to change it, save it to your account, and download a parts list.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@85..110,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="editing">
+<header>
+  <p class="brand"><a href="course.html">Your Brain on Gain</a><span id="account" class="account"></span></p>
+  <div class="lessonbar">
+    <p class="sub">Lesson 11: <b>Design your own pedal</b> · <a href="course.html">Course map</a></p>
+    <div class="files">
+      <label class="visually-hidden" for="name">Design name</label>
+      <input id="name" class="name" maxlength="100" autocomplete="off" spellcheck="false">
+      <button id="new">New</button>
+      <button id="open">Open…</button>
+      <button id="save" class="go">Save</button>
+      <button id="download">Download file</button>
+    </div>
+  </div>
+  <p id="status" class="status" role="status"></p>
+</header>
+<main class="editor">
+  <section id="bench" aria-label="The drawing">
+    <div id="tools" class="tools" role="toolbar" aria-label="Tools">
+      <span class="group" role="group" aria-label="Edit">
+        <button data-tool="select" title="Select and move (Esc)">Select</button>
+        <button data-tool="wire" title="Draw a wire (W)">Wire</button>
+      </span>
+      <span class="group" role="group" aria-label="Parts">
+        <button data-tool="resistor">Resistor</button>
+        <button data-tool="capacitor">Capacitor</button>
+        <button data-tool="pot">Knob</button>
+        <button data-tool="diode">Diode</button>
+        <button data-tool="transistor">Transistor</button>
+        <button data-tool="opamp">Op amp</button>
+      </span>
+      <span class="group" role="group" aria-label="Connections">
+        <button data-tool="input">Guitar in</button>
+        <button data-tool="out">Out</button>
+        <button data-tool="battery">Battery</button>
+        <button data-tool="ground">Ground</button>
+        <button data-tool="label">Label</button>
+      </span>
+      <span class="group" role="group" aria-label="Change">
+        <button id="rotate" title="Turn the selected part (R)">Turn</button>
+        <button id="delete" title="Delete the selection (Delete)">Delete</button>
+        <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+      </span>
+    </div>
+    <figure class="sheetwrap">
+      <svg id="sheet" role="application" aria-label="The schematic. Pick a part from the toolbar and click here to place it."></svg>
+      <figcaption id="hint"></figcaption>
+    </figure>
+    <div id="player">
+      <button id="play" class="solid">Play</button>
+      <span id="riffs" class="group" role="group" aria-label="Riff">
+        <button data-riff="lead">Lead riff</button><button data-riff="chords">Chords</button>
+      </span>
+      <button id="bypass" aria-pressed="false" title="Hear the guitar without the pedal">Bypass</button>
+      <label class="check">Pickups
+        <select id="level">
+          <option value="0.15">Single coil</option>
+          <option value="0.3">Humbucker</option>
+          <option value="1">Hot, 1 V</option>
+        </select>
+      </label>
+      <span id="msg" role="status"></span>
+    </div>
+    <figure>
+      <svg id="curve" viewBox="0 0 600 230" role="img" aria-label="How loud each pitch comes out"></svg>
+      <figcaption id="curvecap">How loud each pitch comes out at Out, low notes on the left, high on the right, for a quiet note (before anything clips).</figcaption>
+    </figure>
+  </section>
+  <section id="panel" aria-label="Details">
+    <div id="inspector" class="box"></div>
+    <div id="knobs" class="box" hidden></div>
+    <div class="box">
+      <h2>Check</h2>
+      <ul id="problems" class="problems"></ul>
+    </div>
+    <div class="box">
+      <h2>Parts list</h2>
+      <div id="bom"></div>
+      <p><button id="csv">Download parts list (CSV)</button></p>
+      <p id="notlisted" class="small"></p>
+    </div>
+  </section>
+</main>
+<dialog id="opener" aria-labelledby="opener-title">
+  <form method="dialog" class="closer"><button aria-label="Close">✕</button></form>
+  <h2 id="opener-title">Open a circuit</h2>
+  <h3>From the course</h3>
+  <p class="small">Every circuit you've met, drawn exactly as in its lesson. Change anything: the lesson stays as it was.</p>
+  <div id="lessons" class="choices"></div>
+  <h3>Your designs</h3>
+  <div id="mine"></div>
+  <h3>A design file</h3>
+  <p><button id="openfile">Choose a file…</button></p>
+</dialog>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<footer>
+  <p id="version">Version <b>{{COMMIT}}</b>, built <time datetime="{{BUILT}}">{{BUILT}}</time></p>
+  <p>The editor only offers parts you can buy, in the values they're made in, so the parts list is a real shopping list. The drawing is the circuit: what you hear is worked out from the wires you draw, by the same solver the lessons use, which is tested against ngspice. Parts are generic models, and you're hearing a simple speaker-style filter with no amp, so a real build into a real amp will differ.</p>
+  <p>Dry guitar by Mike Oliphant, from <a href="https://github.com/mikeoliphant/DryGuitarSamples">DryGuitarSamples</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted in level and processed through the circuit.</p>
+</footer>
+<script src="sound.js"></script>
+<script src="circuit.js"></script>
+<script src="schematic.js"></script>
+<script src="draw.js"></script>
+<script src="parts.js"></script>
+<script src="auth.js"></script>
+<script src="editor.js"></script>
+<script>Account.mount(document.getElementById("account"));</script>
+</body>
+</html>
