@@ -1,0 +1,180 @@
+title: A clean boost and its power section
+about: >
+  An op amp boost, and the parts every pedal puts between the power jack and the circuit: a diode that
+  survives a backwards adapter, a filter that keeps hum out, and a divider that makes the half-supply
+  reference. Two switches can move the input from the guitar jack onto the power, to see how much hum
+  gets through.
+
+parts:
+  BAT:
+    kind: battery
+    value: 9
+    pins: [vb, gnd]
+    name: Power supply
+    why: A 9 V battery or adapter, or an 18 V one. More supply voltage means more room for the signal to swing.
+    group: supply
+
+  RBAT:
+    kind: resistor
+    value: 1
+    pins: [vb, a]
+    name: Supply's own resistance
+    why: Every battery and adapter has a little resistance of its own. It's why noise on the power can't be held perfectly still.
+    group: supply
+
+  IN:
+    kind: input
+    pins: [h, gnd]
+    name: Signal
+    why: Your guitar, or, with the switches moved, hum and noise riding on the power.
+
+  RINJ:
+    kind: resistor
+    value: 1G
+    pins: [h, j]
+    name: Noise switch
+    why: >
+      A switch, drawn as a resistor: 1 ohm closed, a billion ohms open. Closed, it puts the signal onto the power,
+      standing in for hum from a cheap adapter.
+    group: switch
+
+  CINJ:
+    kind: capacitor
+    value: 1
+    pins: [j, a]
+    name: Noise coupling
+    why: A huge capacitor, so only the wiggles reach the power, not a steady voltage.
+    group: switch
+
+  RGTR:
+    kind: resistor
+    value: 1
+    pins: [h, gi]
+    name: Guitar switch
+    why: The other switch. Closed (1 ohm) the guitar goes into the pedal; open, the pedal's input sees nothing.
+    group: switch
+
+  RQ:
+    kind: resistor
+    value: 1G
+    pins: [gi, gnd]
+    name: Quiet input switch
+    why: Closed (1 ohm) when the guitar is switched out, holding the pedal's input silent, like a guitar with its strings muted.
+    group: switch
+
+  DP:
+    kind: diode
+    model: 1N914
+    pins: [a, d]
+    name: Protection diode
+    why: >
+      Lets current flow the right way only. Plug in an adapter with the wrong polarity and it blocks, and the pedal
+      survives. It costs a little over half a volt.
+    group: protect
+
+  RFP:
+    kind: resistor
+    value: 100
+    pins: [d, vcc]
+    name: Supply filter resistor
+    why: With CFP, a filter that lets steady power through and holds back hum.
+    group: filter
+
+  CFP:
+    kind: capacitor
+    value: 100u
+    pins: [vcc, gnd]
+    name: Supply filter capacitor
+    why: A reservoir that smooths the supply. Hum's quick wiggles drain through it to ground.
+    group: filter
+
+  RV1:
+    kind: resistor
+    value: 10k
+    pins: [vcc, vref]
+    name: Reference resistor (top)
+    why: With RV2, splits the supply in half to make the voltage the signal rides on.
+    group: ref
+
+  RV2:
+    kind: resistor
+    value: 10k
+    pins: [vref, gnd]
+    name: Reference resistor (bottom)
+    why: The other half of the divider.
+    group: ref
+
+  CV:
+    kind: capacitor
+    value: 10u
+    pins: [vref, gnd]
+    name: Reference capacitor
+    why: Holds the half-supply reference steady, so hum on the supply doesn't ride into the signal.
+    group: ref
+
+  CIN:
+    kind: capacitor
+    value: 100n
+    pins: [gi, p]
+    name: Input capacitor
+    why: Lets the guitar in but keeps the pedal's resting voltage out of your pickups.
+
+  RB:
+    kind: resistor
+    value: 1M
+    pins: [p, vref]
+    name: Bias resistor
+    why: Sits the op amp's input on the half-supply reference, so the signal can swing both ways.
+
+  U1:
+    kind: opamp
+    model: "4558"
+    pins: { plus: p, minus: n, out: o, power: vcc }
+    name: Op amp
+    why: >
+      Boosts the guitar. It sits at half its supply and can swing to within about 1.3 V of either rail. Past that,
+      it clips.
+    group: gain
+
+  GAIN:
+    kind: pot
+    value: 100k
+    taper: audio
+    pins: [o, n, n]
+    position: 1
+    name: Gain knob
+    why: More resistance from the output back to the minus input means more boost, up to about 22 times.
+    knob: { label: Gain, low: "0", high: "10" }
+    group: gain
+
+  RG:
+    kind: resistor
+    value: 4.7k
+    pins: [n, g]
+    name: Gain resistor
+    why: With the Gain knob, sets the boost.
+    group: gain
+
+  CG:
+    kind: capacitor
+    value: 10u
+    pins: [g, vref]
+    name: Gain capacitor
+    why: Keeps the op amp's resting point at the reference while letting the signal be boosted.
+    group: gain
+
+  COUT:
+    kind: capacitor
+    value: 1u
+    pins: [o, out]
+    name: Output capacitor
+    why: Passes the boosted signal on but blocks the resting voltage.
+
+  RL:
+    kind: resistor
+    value: 100k
+    pins: [out, gnd]
+    name: Next pedal
+    why: What the next thing in the chain looks like.
+
+output: out

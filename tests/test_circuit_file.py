@@ -406,3 +406,35 @@ def test_rat_sound_matches_ngspice(name, settings):
     error = np.std(got[skip:] - want[skip:len(got)]) / np.std(want[skip:])
     print(name, f"peak {abs(want).max():.2f} V, error {error:.3%}")
     assert error < .03
+
+
+POWER = circuit.load("power")
+NOISE = {"RGTR": 1e9, "RQ": 1, "RINJ": 1}
+
+
+@pytest.mark.parametrize("settings", [{}, {"BAT": 18, "GAIN": 0.4}, NOISE, {**NOISE, "CV": 1e-7}])
+def test_power_curve_matches_ngspice(settings):
+    """The boost, and noise on the supply making its way through the power section."""
+    f, v = run_text(circuit.netlist(POWER, settings), f"power_ac_{len(settings)}_{settings.get('CV', 0)}", "ac dec 20 20 16k", ["v(out)"])
+    got = browser({"doc": circuit.for_browser(POWER), "settings": settings, "freqs": list(f.real)})["gain"]
+    assert np.max(abs(db(got) - db(abs(v)))) < .05
+
+
+@pytest.mark.parametrize("supply", (9, 18))
+def test_power_sound_matches_ngspice(supply):
+    """The same hot boost: clipping at the op amp's limits on 9 V, clean on 18 V."""
+    settings = {"BAT": supply}
+    x = dry("lead")[: int(.4 * RATE)] * .3
+    WORK.mkdir(exist_ok=True)
+    up, step = resample_poly(x, OVER, 1), 1 / (RATE * OVER)
+    table = WORK / f"power_input_{supply}.txt"
+    np.savetxt(table, np.c_[np.arange(len(up)) * step, up], fmt="%.8g")
+    source = (f'AIN %vd([IN+ IN-]) fin\n.model fin filesource (file="{table}" amploffset=[0] amplscale=[1] '
+              "timeoffset=0 timescale=1 timerelative=false amplstep=false)")
+    t, v = run_text(circuit.netlist(POWER, settings, source), f"power_sound_{supply}", f"tran {step:.9g} {len(x) / RATE:.9g} 0 {step:.9g}", ["v(out)"])
+    want = resample_poly(np.interp(np.arange(len(up)) * step, t, v), 1, OVER)
+    got = np.array(browser({"doc": circuit.for_browser(POWER), "settings": settings, "input": list(map(float, x))})["out"])
+    skip = int(.05 * RATE)
+    error = np.std(got[skip:] - want[skip:len(got)]) / np.std(want[skip:])
+    print(supply, f"peak {abs(want).max():.2f} V, error {error:.3%}")
+    assert error < .03

@@ -154,7 +154,7 @@
     dbabs: (d) => Math.abs(d).toFixed(1) + " dB",
     pct: (x) => (x * 100 >= 10 ? Math.round(x * 100) : sig(x * 100, 2)) + "%",
     ohms: (v) => (v >= 1e9 ? sig(v / 1e9, 3) + "G" : v >= 1e6 ? sig(v / 1e6, 3) + "M" : v >= 1e3 ? sig(v / 1e3, 3) + "k" : Math.round(v) + (Math.round(v) === 1 ? " ohm" : " ohms")),
-    farads: (v) => (v >= 1e-6 ? sig(v * 1e6, 2) + " µF" : v >= 1e-9 ? sig(v * 1e9, 2) + " nF" : sig(v * 1e12, 2) + " pF"),
+    farads: (v) => (v >= 0.1 ? sig(v, 2) + " F" : v >= 1e-6 ? sig(v * 1e6, 2) + " µF" : v >= 1e-9 ? sig(v * 1e9, 2) + " nF" : sig(v * 1e12, 2) + " pF"),
     henries: (v) => sig(v, 3) + " H",
     times: (v) => (v < 10 ? sig(v, 2) : Math.round(v)) + "×",
     volts: (v) => (Math.abs(v) < 0.1 ? sig(v * 1000, 2) + " mV" : (Math.abs(v) < 1 ? sig(v, 2) : sig(v, 3)) + " V"),
