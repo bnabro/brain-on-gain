@@ -60,7 +60,7 @@ Here it blocks a pull request that changed one capacitor from 47 to 56 nF:
 1. Create an empty GitHub repository and push this one to it.
 2. Get the two numeric IDs GitHub puts in its login token:
 
-       gh api repos/bnabro/brain-on-gain --jq '.owner.id, .id'
+       gh api repos/noahafenton/brain-on-gain --jq '.owner.id, .id'
 
 3. Put them in `infra/terraform.tfvars` (ignored by git):
 
