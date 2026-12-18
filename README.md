@@ -44,6 +44,10 @@ T's, crossing wires don't, labels with the same text are one point), and the sam
 lessons plays it. It flags what a careful drafter would fix, places the junction dots itself, and
 gives the parts list as a table and a CSV file.
 
+The probe is a multimeter with its black lead on ground: touch any wire, pin or label to read the
+DC voltage there (a test holds it to ngspice's operating point), how much bigger the guitar's
+signal is there, and listen at that point the way a tech signal-traces an amp.
+
 Every course circuit opens in it from its lesson ("Open in the editor"), drawn exactly as there.
 A design is plain JSON in the same drawing format the lessons use; it saves to your account
 (`/api/designs`), to a file, or as a draft in the browser.

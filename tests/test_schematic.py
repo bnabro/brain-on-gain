@@ -113,6 +113,31 @@ def test_grounds_are_all_one_net():
     assert got["net"]["R1.1"] == got["net"]["R2.1"] == "gnd"
 
 
+PROBE = ("const S=require('./site/schematic.js');let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{"
+         "const j=JSON.parse(t),c=S.circuitFrom(j.drawing,j.parts);"
+         "process.stdout.write(JSON.stringify(j.at.map(p=>[c.netAt(p),c.nodeAt(p)])))})")
+
+
+def probe(drawing, parts, points):
+    done = subprocess.run(["node", "-e", PROBE], input=json.dumps({"drawing": drawing, "parts": parts, "at": points}),
+                          text=True, capture_output=True, check=True, cwd=ROOT)
+    return json.loads(done.stdout)
+
+
+def test_a_probe_reaches_whatever_net_it_touches():
+    """Anywhere along a wire, at a corner, on a pin, a label or a ground reaches that net; empty paper
+    reaches nothing, and so does a wire no part connects to."""
+    parts = {"R1": {"from": [0, 0], "to": [0, 60]}, "R2": {"from": [100, 0], "to": [100, 60]}}
+    drawing = {"parts": parts, "wires": [[0, 0, 0, -20, 100, -20, 100, 0], [200, 0, 260, 0]],
+               "labels": [[0, 60, "a"]], "grounds": [[100, 60]]}
+    got = probe(drawing, {pid: R for pid in parts}, [[50, -20], [0, -20], [100, 0], [0, 60], [100, 60], [50, 50], [230, 0]])
+    top = got[0]
+    assert top[1] is not None and [top] * 3 == got[:3]            # along the wire, a corner, a pin: one point
+    assert got[3] == ["a", "n_a"] and got[4] == ["gnd", "gnd"]    # a label, a ground
+    assert got[5] == [None, None]                                 # empty paper
+    assert got[6][0] is not None and got[6][1] is None            # a wire, but no part on it: nothing to measure
+
+
 def test_parts_missing_from_either_side_are_flagged():
     drawing = {"parts": {"R1": {"from": [0, 0], "to": [0, 60]}, "RX": {"from": [9, 9], "to": [9, 99]}}}
     problems = connect(drawing, {"R1": R, "R2": R})["problems"]

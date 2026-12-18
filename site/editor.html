@@ -30,6 +30,7 @@
       <span class="group" role="group" aria-label="Edit">
         <button data-tool="select" title="Select and move (Esc)">Select</button>
         <button data-tool="wire" title="Draw a wire (W)">Wire</button>
+        <button data-tool="probe" title="Measure with the probe (P)">Probe</button>
       </span>
       <span class="group" role="group" aria-label="Parts">
         <button data-tool="resistor">Resistor</button>
@@ -70,6 +71,7 @@
           <option value="1">Hot, 1 V</option>
         </select>
       </label>
+      <span id="listening"></span>
       <span id="msg" role="status"></span>
     </div>
     <figure>
@@ -79,6 +81,7 @@
   </section>
   <section id="panel" aria-label="Details">
     <div id="inspector" class="box"></div>
+    <div id="readout" class="box" hidden></div>
     <div id="knobs" class="box" hidden></div>
     <div class="box">
       <h2>Check</h2>

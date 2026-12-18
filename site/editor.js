@@ -26,9 +26,10 @@ const KIND_NAMES = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) =>
 
 let cat, course = [];
 let design, savedId = null, dirty = false;
-let model = { parts: {}, doc: null, problems: [], marks: [] }; // what the drawing works out to
+let model = { parts: {}, doc: null, problems: [], marks: [], readings: [] }; // what the drawing works out to
 let tool = "select", turns = 0, selected = null, ghost = null, wiring = null, drag = null, pointer = null, labelText = "+9 V";
 let undos = [], redos = [];
+let probes = [], listenAt = null; // where the probe has touched (drawing points), and which reading we're listening at
 
 // ---------- designs ----------
 function blank() {
@@ -131,9 +132,10 @@ function pinList() { // every pin: { pid, pin, p }
 function analyse() {
   const parts = {};
   for (const [pid, p] of Object.entries(design.parts)) parts[pid] = simPart(pid, p);
-  model = { parts, doc: null, problems: [], marks: [], bom: [] };
+  model = { parts, doc: null, problems: [], marks: [], bom: [], readings: [] };
   const d = { ...design.drawing, dots: [] };
   const r = X.circuitFrom(d, parts, "Out");
+  model.net = r.net; model.netAt = r.netAt; model.nodeAt = r.nodeAt;
   design.drawing.dots = r.junctions;
   const problems = model.problems, pins = pinList();
   const say = (text, at = null) => { problems.push({ text, at }); if (at) model.marks.push(at); };
@@ -167,12 +169,62 @@ function analyse() {
       if (!Object.values(op).every(Number.isFinite)) throw Error();
       const gain = C.response(doc, {}, FREQS);
       if (!gain.every(Number.isFinite)) throw Error();
-      model.doc = doc; model.gain = gain;
+      model.doc = doc; model.gain = gain; model.op = op;
     } catch {
       say("The solver can't work this circuit out. Usually a point is only connected through capacitors, or a part is shorted out. Check the wiring.");
     }
   }
   model.bom = P.bom(cat, parts);
+  model.readings = probes.map(read);
+}
+
+// ---------- the probe: a multimeter with its black lead on ground ----------
+const LETTERS = "ABCDEF";
+const PIN_WORDS = { collector: "collector", base: "base", emitter: "emitter", plus: "+ input", minus: "− input", out: "output", power: "power" };
+function read(at, i) {
+  const net = model.netAt(at), node = model.nodeAt(at), r = { letter: LETTERS[i], at, node, touching: touching(net) };
+  if (model.doc && node) {
+    r.volts = node === "gnd" ? 0 : model.op[node];
+    r.gain = node === "gnd" ? 0 : C.response(model.doc, {}, [1000], node)[0];
+  }
+  return r;
+}
+function touching(net) { // what's on the point the probe touches, as a tech would say it: "Q1 collector, RC"
+  if (net === null) return "Nothing: the probe isn't on a wire, pin or label.";
+  const words = [];
+  for (const [ref, n] of Object.entries(model.net)) {
+    if (n !== net) continue;
+    const [pid, pin] = ref.split("."), kind = design.parts[pid]?.kind;
+    const w = PIN_WORDS[pin] ? `${pid} ${PIN_WORDS[pin]}` : kind === "pot" ? `${pid} ${["end", "wiper", "end"][+pin]}` : kind === "battery" ? `${pid} ${pin === "0" ? "+" : "−"}` : kind === "input" && pin === "0" ? "the guitar" : pid;
+    if (!words.includes(w)) words.push(w);
+  }
+  const label = net === "gnd" ? "Ground" : net.startsWith("net@") ? null : `“${net}”`;
+  return [label, ...words].filter(Boolean).join(", ") || "A wire that doesn't reach any part";
+}
+const volts = (v) => (Math.abs(v) < 0.1 && v !== 0 ? `${Math.round(v * 1000)} mV` : `${v.toFixed(2)} V`);
+const times = (g) => (g < 0.005 ? "none" : `×${g >= 10 ? Math.round(g) : g.toPrecision(2)}`);
+function probeClick(raw) {
+  const p = snapWire(raw), i = probes.findIndex((q) => same(q, p));
+  if (i >= 0) { probes.splice(i, 1); if (listenAt === i) listenAt = null; else if (listenAt > i) listenAt--; }
+  else if (!connects(p)) { status("Touch the probe to a wire, a pin or a label."); return; }
+  else { if (probes.length === LETTERS.length) { probes.shift(); listenAt = listenAt ? listenAt - 1 : null; } probes.push(p); status(""); }
+  refresh();
+}
+function readout() {
+  const el = $("readout"), rows = model.readings;
+  el.hidden = !rows.length && tool !== "probe";
+  if (el.hidden) return;
+  let h = `<h2>Probe</h2><p class="small">Volts are what a multimeter reads with its black lead on ground and no note playing. Signal is how much bigger the guitar's signal is at that point, for a quiet note at 1 kHz.</p>`;
+  if (!rows.length) { el.innerHTML = h + `<p>Touch the probe to any wire, pin or label.</p>`; return; }
+  h += `<table class="readings"><thead><tr><th scope="col">Probe</th><th scope="col">Volts</th><th scope="col">Signal</th><th scope="col">Touching</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    const ok = r.volts !== undefined;
+    h += `<tr><td><b>${r.letter}</b></td><td>${ok ? volts(r.volts) : "–"}</td><td>${ok ? times(r.gain) : "–"}</td><td>${esc(r.touching)}</td>
+      <td class="acts"><button data-listen="${i}" aria-pressed="${listenAt === i}"${ok && r.node !== "gnd" ? "" : " disabled"}>Listen</button><button class="link" data-unprobe="${i}">Remove</button></td></tr>`;
+  });
+  h += `</tbody></table>`;
+  if (!model.doc) h += `<p class="small">No readings until the problems under Check are fixed.</p>`;
+  el.innerHTML = h;
 }
 
 // ---------- the sheet ----------
@@ -210,6 +262,12 @@ function draw() {
     s += D.ln("M" + pts.map((p) => p.join(" ")).join("L"), Y, 2.5, 'stroke-dasharray="6 4" pointer-events="none"');
   }
   if (tool === "wire" && pointer) { const p = snapWire(pointer); s += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="${Y}" pointer-events="none"/>`; }
+  // the probe's readings
+  model.readings.forEach((r, i) => {
+    const [x, y] = r.at, tag = `${r.letter} ${r.volts !== undefined ? volts(r.volts) : "–"}`, w = tag.length * 8.4 + 14;
+    s += `<g class="probe" pointer-events="none"><path d="M${x} ${y}L${x + 12} ${y - 16}" stroke="${RED}" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="5" fill="${RED}"/>` +
+      `<rect x="${x + 10}" y="${y - 38}" width="${w}" height="23" rx="5" fill="${listenAt === i ? L : Y}"/><text x="${x + 17}" y="${y - 21}" fill="#3a0a0a" font-size="14" font-weight="700">${tag}</text></g>`;
+  });
   // the part about to be placed
   if (ghost?.g) s += `<g opacity=".55" pointer-events="none">${D.circuit({ parts: { [ghost.id]: ghost.g } }, { [ghost.id]: simPart(ghost.id, ghost.part) }, { values: { [ghost.id]: 0.5 } })}</g>`;
   if (ghost?.mark) s += `<g pointer-events="none">${ghost.mark}</g>`;
@@ -218,6 +276,7 @@ function draw() {
   $("hint").innerHTML = hint();
 }
 function hint() {
+  if (tool === "probe") return "Touch the probe to any wire, pin or label to read it. Touch a reading again to take the probe off.";
   if (tool === "wire") return wiring ? "Click to turn a corner. Click a pin or another wire to finish, or press Esc." : "Click a pin or a wire end to start a wire. Wires that cross don't connect; a wire that ends on another one does.";
   if (KINDS[tool]) return `Click to place a ${KINDS[tool].name.toLowerCase()}. Press R to turn it first.`;
   if (tool === "ground") return "Click on a wire end or pin to connect it to ground.";
@@ -325,17 +384,18 @@ function keepDraft(extra = {}) { try { localStorage.setItem(DRAFT, JSON.stringif
 function readDraft() { try { return JSON.parse(localStorage.getItem(DRAFT)); } catch { return null; } }
 function load(d, id = null, msg = "") {
   if (location.search) window.history.replaceState(null, "", location.pathname); // a reload brings back this draft, not the link it came from
-  design = d; savedId = id; dirty = false; undos = []; redos = []; selected = null; wiring = null; ghost = null; setTool("select");
+  design = d; savedId = id; dirty = false; probes = []; listenAt = null; model.readings = []; undos = []; redos = []; selected = null; wiring = null; ghost = null; setTool("select");
   $("name").value = design.name;
   $("level").value = String(design.input_volts);
   refresh(); keepDraft(); status(msg);
 }
 function refresh() {
-  analyse(); fit(); draw(); inspector(); knobs(); problems(); parts(); curve(); sound();
+  analyse(); fit(); draw(); inspector(); knobs(); readout(); problems(); parts(); curve(); sound();
   $("undo").disabled = !undos.length; $("redo").disabled = !redos.length;
   $("rotate").disabled = !(selected?.type === "part" && design.drawing.parts[selected.id]?.from) && !(KINDS[tool] && tool !== "transistor" && tool !== "opamp");
   $("delete").disabled = !selected;
   $("save").textContent = dirty || !savedId ? "Save" : "Saved";
+  drawPlayer();
 }
 function status(t) { $("status").textContent = t; }
 
@@ -345,7 +405,7 @@ function inspector() {
   const el = $("inspector");
   if (!selected) {
     el.innerHTML = `<h2>${esc(design.name)}</h2><p>Every part here is one you can buy, in the values it's made in. Select a part to change it; its wires follow when you drag it.</p>
-      <p class="small">Shortcuts: W wire, R turn, Delete, Esc to stop, Ctrl+Z undo. Arrow keys move a selected part.</p>`;
+      <p class="small">Shortcuts: W wire, P probe, R turn, Delete, Esc to stop, Ctrl+Z undo. Arrow keys move a selected part.</p>`;
     return;
   }
   if (selected.type === "wire") { el.innerHTML = `<h2>A wire</h2><p>Joins everything along it. Where three or more things meet, the editor puts a dot.</p><p><button data-act="delete">Delete this wire</button></p>`; return; }
@@ -445,7 +505,11 @@ async function loadRiff(name, as) { // stored in the worker as `as`: the riff at
   worker.postMessage({ riff: as, samples: x });
 }
 const riffKey = () => `${riff}@${design.input_volts}`;
-const wanted = () => (bypass ? `${riffKey()}|dry` : model.doc ? `${riffKey()}|${JSON.stringify(model.doc)}` : null);
+function heard() { // the circuit as the worker plays it: out at Out, or at the probe we're listening at
+  const at = listenAt !== null ? model.readings[listenAt]?.node : null;
+  return at && at !== "gnd" && model.doc ? { ...model.doc, output: at } : model.doc;
+}
+const wanted = () => (bypass ? `${riffKey()}|dry` : model.doc ? `${riffKey()}|${JSON.stringify(heard())}` : null);
 function sound() { // after any change: render the new version soon, if it's playing
   if (!on) return;
   clearTimeout(timer);
@@ -470,7 +534,7 @@ async function pump() {
     else { say(""); if (on) { swap(data.audio); playing = data.key; } }
     pump();
   };
-  worker.postMessage({ key: want, riff: r, bypass, doc: bypass ? null : model.doc });
+  worker.postMessage({ key: want, riff: r, bypass, doc: bypass ? null : heard() });
 }
 function swap(audio) {
   const t = ctx.currentTime + 0.02, old = live;
@@ -498,6 +562,8 @@ function play() {
 }
 function drawPlayer() {
   $("play").textContent = on ? "Stop" : "Play";
+  const r = listenAt !== null ? model.readings?.[listenAt] : null;
+  $("listening").innerHTML = r ? `Listening at probe <b>${r.letter}</b>, not Out. <button class="link" data-listen="out">Back to Out</button>` : "";
   for (const b of document.querySelectorAll("[data-riff]")) b.setAttribute("aria-pressed", b.dataset.riff === riff);
   $("bypass").setAttribute("aria-pressed", bypass);
 }
@@ -506,7 +572,7 @@ function drawPlayer() {
 function setTool(t) {
   tool = t; wiring = null; ghost = null; turns = 0;
   for (const b of document.querySelectorAll("[data-tool]")) b.setAttribute("aria-pressed", b.dataset.tool === t);
-  if (design) draw();
+  if (design) { draw(); readout(); }
 }
 function ghostAt(raw) {
   ghost = null;
@@ -516,6 +582,9 @@ function ghostAt(raw) {
     let g = place(tool, at);
     for (let i = 0; i < turns; i++) if (g.from) g = turn(g);
     ghost = { id: "__new", part: KINDS[tool].make(), g: { ...g, short: "" } };
+  } else if (tool === "probe") {
+    const p = snapWire(raw), on = connects(p);
+    ghost = { mark: `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="${on ? RED : "none"}" stroke="${RED}" stroke-width="2"/>` };
   } else if (tool === "ground" || tool === "label" || tool === "out") {
     const [x, y] = snapWire(raw);
     ghost = { mark: tool === "ground" ? D.ln(`M${x} ${y}v6M${x - 14} ${y + 6}h28M${x - 9} ${y + 12}h18M${x - 4} ${y + 18}h8`, Y) : `<circle cx="${x}" cy="${y}" r="3" fill="${Y}"/>` + D.tx(x + 7, y + 5, esc(tool === "out" ? "Out" : labelText), Y, "start", 13) };
@@ -534,6 +603,7 @@ sheet.addEventListener("pointerdown", (e) => {
   const raw = where(e);
   pointer = raw;
   if (tool === "wire") { e.preventDefault(); return wireClick(raw); }
+  if (tool === "probe") { e.preventDefault(); return probeClick(raw); }
   if (KINDS[tool]) {
     ghostAt(raw);
     const id = freshId(KINDS[tool].prefix), g = { ...ghost.g, short: id };
@@ -645,6 +715,8 @@ document.addEventListener("click", (e) => {
     if (!P.same(next, p.value)) change(() => { p.value = next; });
   }
   else if (t.dataset.problem) { const at = model.problems[+t.dataset.problem].at; flash(at); }
+  else if (t.dataset.unprobe) { const i = +t.dataset.unprobe; probes.splice(i, 1); listenAt = listenAt === i ? null : listenAt > i ? listenAt - 1 : listenAt; refresh(); }
+  else if (t.dataset.listen) { const i = t.dataset.listen === "out" ? null : +t.dataset.listen; listenAt = listenAt === i ? null : i; refresh(); drawPlayer(); if (!on) play(); }
   else if (t.id === "play") play();
   else if (t.dataset.riff) { riff = t.dataset.riff; playing = null; drawPlayer(); pump(); }
   else if (t.id === "bypass") { bypass = !bypass; playing = null; drawPlayer(); if (on) pump(); }
@@ -699,7 +771,7 @@ document.addEventListener("input", (e) => {
   const p = design.parts[pid], at = (e.target.value / 100).toFixed(1);
   p.position = e.target.value / 1000;
   $("ko-" + pid).textContent = at; e.target.setAttribute("aria-valuetext", `${at} of 10`);
-  analyse(); draw(); curve(); sound();
+  analyse(); draw(); curve(); readout(); sound();
 });
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input,select,textarea,dialog")) return;
@@ -709,6 +781,7 @@ document.addEventListener("keydown", (e) => {
   if (mod) return;
   if (k === "escape") { if (wiring) { wiring = null; return draw(); } setTool("select"); selected = null; return refresh(); }
   if (k === "w") return setTool("wire");
+  if (k === "p") return setTool("probe");
   if (k === "r") return rotate();
   if (k === "delete" || k === "backspace") { e.preventDefault(); return remove(); }
   const arrows = { arrowleft: [-GRID, 0], arrowright: [GRID, 0], arrowup: [0, -GRID], arrowdown: [0, GRID] };
@@ -736,12 +809,14 @@ async function openFile(file) {
 }
 async function openLesson(id, quiet = false) {
   if (!quiet && dirty && !confirm("Open this circuit? Your current design isn't saved.")) return;
+  let lesson;
   try {
     const r = await fetch(`lessons/${encodeURIComponent(id)}.json`);
-    if (!r.ok) throw Error();
-    load(fromLesson(await r.json()), null, "Opened from the course. Change anything you like: the lesson stays as it was.");
-    $("opener").open && $("opener").close();
-  } catch { status("That circuit couldn't load. Check your connection and try again."); }
+    if (!r.ok) throw Error(r.status);
+    lesson = await r.json();
+  } catch { return status("That circuit couldn't load. Check your connection and try again."); }
+  load(fromLesson(lesson), null, "Opened from the course. Change anything you like: the lesson stays as it was.");
+  if ($("opener").open) $("opener").close();
 }
 async function openSaved(id) {
   if (dirty && !confirm("Open this design? Your current one isn't saved.")) return;
