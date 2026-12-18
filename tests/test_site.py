@@ -229,3 +229,66 @@ def test_front_page_tone_knob_plays_and_links_work(page, site):
         if not href.startswith("http"):
             assert page.request.get(site + href.split("?")[0]).ok, href
     assert not errors, errors[:3]
+
+
+def test_signing_in_brings_your_progress_with_you(page, site):
+    """The whole sign-in loop, with Cognito and the API played by the test: sign in with PKCE,
+    pick up the account's progress, save the merged result back, and sign out."""
+    import base64
+    import hashlib
+    import json
+    from urllib.parse import parse_qs, urlparse
+
+    def jwt(claims):
+        part = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+        return f"{part({'alg': 'none'})}.{part(claims)}.x"
+
+    flow, saved = {}, []
+    page.route("**/config.json", lambda r: r.fulfill(json={"cognitoDomain": "auth.example.test", "clientId": "web"}))
+
+    def authorize(route):
+        q = {k: v[0] for k, v in parse_qs(urlparse(route.request.url).query).items()}
+        assert q["code_challenge_method"] == "S256" and q["client_id"] == "web" and q["redirect_uri"] == site.rstrip("/") + "/signed-in.html"
+        flow.update(q)
+        route.fulfill(status=302, headers={"location": f"{q['redirect_uri']}?code=one-time&state={q['state']}"})
+
+    def tokens(route):
+        form = {k: v[0] for k, v in parse_qs(route.request.post_data).items()}
+        if form["grant_type"] == "authorization_code":  # the verifier must hash to the challenge sent earlier
+            digest = base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"].encode()).digest()).decode().rstrip("=")
+            assert digest == flow["code_challenge"] and form["code"] == "one-time"
+        route.fulfill(json={"access_token": jwt({"sub": "u1"}), "id_token": jwt({"sub": "u1", "email": "noah@example.com"}),
+                            "refresh_token": "r1", "expires_in": 3600, "token_type": "Bearer"})
+
+    def progress(route):
+        assert route.request.headers["authorization"].startswith("Bearer ")
+        if route.request.method == "PUT":
+            saved.append(json.loads(route.request.post_data)["progress"])
+            return route.fulfill(json={"saved": True})
+        route.fulfill(json={"progress": {"depth": "player", "lessons": {"fuzz": {"player": True, "answered": {}}}}})
+
+    revoked = []
+    page.route("https://auth.example.test/oauth2/authorize?*", authorize)
+    page.route("https://auth.example.test/oauth2/token", tokens)
+    page.route("https://auth.example.test/oauth2/revoke", lambda r: (revoked.append(r.request.post_data), r.fulfill(status=200)))
+    page.route("https://auth.example.test/logout?*", lambda r: r.fulfill(status=302, headers={"location": site}))
+    page.route("**/api/progress", progress)
+
+    page.goto(site + "learn.html?lesson=guitar-knobs", wait_until="domcontentloaded")
+    page.click("#depth-player")
+    page.click("#s-design")  # finishes lesson 1 in this browser
+    page.goto(site + "course.html", wait_until="domcontentloaded")
+    page.click("#account >> text=Sign in")
+    page.wait_for_url("**/course.html")
+    page.wait_for_selector("#account .who")
+    assert page.inner_text("#account .who") == "noah@example.com"
+    page.wait_for_function("document.querySelector('#kept').textContent.includes('with your account')")
+    assert page.locator('.stop:has(a[href*="lesson=guitar-knobs"]) .tick.on').count() == 1  # finished in this browser
+    assert page.locator('.stop:has(a[href*="lesson=fuzz"]) .tick.on').count() == 1  # finished on another device
+    assert saved and saved[-1]["lessons"]["guitar-knobs"]["player"] and saved[-1]["lessons"]["fuzz"]["player"]
+    assert "code=" not in page.url
+
+    page.click("#account >> text=Sign out")
+    page.wait_for_url(site)
+    assert revoked and "token=r1" in revoked[0]
+    page.wait_for_selector("#account >> text=Sign in")

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Signing in · Your Brain on Gain</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@85..110,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <p class="brand"><a href="index.html">Your Brain on Gain</a></p>
+</header>
+<main class="single">
+  <div class="box">
+    <h1 id="title">Signing you in…</h1>
+    <p id="say" role="status"></p>
+  </div>
+</main>
+<script src="auth.js"></script>
+<script>
+  // The code in the address is one-time and short-lived; take it out of the history straight away.
+  Account.finish().then((back) => location.replace(back)).catch((e) => {
+    history.replaceState(null, "", location.pathname);
+    document.getElementById("title").textContent = "That didn't work";
+    const say = document.getElementById("say");
+    say.textContent = e.message + " ";
+    const again = document.createElement("button");
+    again.className = "go"; again.textContent = "Sign in again"; again.onclick = () => Account.signIn();
+    say.append(again);
+  });
+</script>
+</body>
+</html>
