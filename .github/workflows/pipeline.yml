@@ -85,7 +85,8 @@ jobs:
         env:
           DOMAIN: ${{ vars.COGNITO_DOMAIN }}
           CLIENT: ${{ vars.COGNITO_CLIENT_ID }}
-        run: jq -n --arg d "$DOMAIN" --arg c "$CLIENT" '{cognitoDomain: $d, clientId: $c}' > dist/config.json
+        run: |
+          jq -n --arg d "$DOMAIN" --arg c "$CLIENT" '{cognitoDomain: $d, clientId: $c}' > dist/config.json
 
       - run: aws s3 sync dist "s3://${{ vars.SITE_BUCKET }}" --delete --cache-control "max-age=0, must-revalidate"
       - run: aws cloudfront create-invalidation --distribution-id "${{ vars.DISTRIBUTION_ID }}" --paths "/*"
