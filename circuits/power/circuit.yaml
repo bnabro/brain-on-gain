@@ -16,6 +16,7 @@ parts:
 
   RBAT:
     kind: resistor
+    stand_in: the supply's own resistance
     value: 1
     pins: [vb, a]
     name: Supply's own resistance
@@ -30,6 +31,7 @@ parts:
 
   RINJ:
     kind: resistor
+    stand_in: a switch the lesson uses to put noise on the power
     value: 1G
     pins: [h, j]
     name: Noise switch
@@ -40,6 +42,7 @@ parts:
 
   CINJ:
     kind: capacitor
+    stand_in: couples the lesson's noise onto the power
     value: 1
     pins: [j, a]
     name: Noise coupling
@@ -48,6 +51,7 @@ parts:
 
   RGTR:
     kind: resistor
+    stand_in: a switch, closed or open
     value: 1
     pins: [h, gi]
     name: Guitar switch
@@ -56,6 +60,7 @@ parts:
 
   RQ:
     kind: resistor
+    stand_in: a switch, closed or open
     value: 1G
     pins: [gi, gnd]
     name: Quiet input switch
@@ -172,6 +177,7 @@ parts:
 
   RL:
     kind: resistor
+    stand_in: the next pedal's input
     value: 100k
     pins: [out, gnd]
     name: Next pedal

@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import numpy as np
 from scipy.io import wavfile
-from engine import circuit
+from engine import catalog, circuit
 from engine import lesson as lessons
 from engine.mix import finish
 from engine.render import INPUT_PEAK, RATE, dry, lesson, render
@@ -69,6 +69,7 @@ def guided(dist):
     for path in sorted(CIRCUITS.glob("*/lesson.yaml")):
         (dist / "lessons" / f"{path.parent.name}.json").write_text(json.dumps(lessons.for_browser(path.parent.name), ensure_ascii=False))
     (dist / "lessons" / "course.json").write_text(json.dumps(lessons.course(), ensure_ascii=False))
+    (dist / "catalog.json").write_text(json.dumps(catalog.for_browser(), ensure_ascii=False))
     (dist / "config.json").write_text("{}\n")  # accounts off; the pipeline fills this in when it deploys
     stamp = (("{{COMMIT}}", version()), ("{{BUILT}}", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")))
     for page in ("index.html", "overdrive.html", "tone.html", "learn.html", "course.html"):

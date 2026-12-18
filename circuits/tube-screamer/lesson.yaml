@@ -58,11 +58,17 @@ steps:
       More Drive, more resistance in the feedback, more boost.
     now: On {DRIVE|knob}, the first op amp boosts 2 kHz by {gain(2000, "o1")|db}.
     try: Sweep the Drive and watch the middle of the curve rise while the far left barely moves.
+    after:
+      - title: Why the knob speeds up
+        text: >
+          The Drive pot is an audio-taper ("A") pot, like the original's. The first half of its turn adds only a tenth of its
+          resistance; most of the boost arrives in the last third. That makes the low settings easy to set finely.
     engineer:
       - title: Non-inverting gain
         text: >
           Gain = 1 + R<sub>feedback</sub> ÷ R<sub>ground</sub>. The feedback is {RF|ohms} plus whatever the Drive knob adds, up
-          to {DRIVE.track|ohms}; the ground leg is {RG|ohms}. That's 12× to about 120×. In the very top, the {CF|farads} capacitor
+          to {DRIVE.track|ohms}; the ground leg is {RG|ohms}. That's 12× to about 120×. On {DRIVE|knob} the knob adds
+          {below("DRIVE")|ohms}: it's an audio-taper pot, so halfway round is only about a tenth of its track. In the very top, the {CF|farads} capacitor
           across the feedback lets treble skip the boost.
     predict:
       set: { DRIVE: 0 }

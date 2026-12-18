@@ -31,6 +31,7 @@ parts:
 
   RBOT:
     kind: resistor
+    stand_in: a switch, closed or open
     value: 1
     pins: [a, k]
     name: Bottom switch
@@ -49,6 +50,7 @@ parts:
 
   RS3:
     kind: resistor
+    stand_in: a switch, closed or open
     value: 1
     pins: [m, k]
     name: Extra diode switch

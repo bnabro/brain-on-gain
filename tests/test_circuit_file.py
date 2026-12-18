@@ -226,6 +226,27 @@ def test_audio_taper_is_about_ten_percent_at_half_way():
     assert circuit.taper("linear", .3) == .3
 
 
+def test_reverse_taper_is_the_mirror_image():
+    assert circuit.taper("reverse", .5) == pytest.approx(1 - .0909, abs=1e-3)
+    assert circuit.taper("reverse", 0) == 0 and circuit.taper("reverse", 1) == 1
+
+
+def test_tapers_match_the_browser():
+    script = ("const C=require('./site/circuit.js');"
+              "console.log(JSON.stringify(['linear','audio','reverse'].map(k=>[0,.1,.33,.5,.77,1].map(p=>C.taper(k,p)))))")
+    got = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, cwd=ROOT).stdout)
+    want = [[circuit.taper(k, p) for p in (0, .1, .33, .5, .77, 1)] for k in ("linear", "audio", "reverse")]
+    assert np.allclose(got, want, rtol=0, atol=1e-12)
+
+
+def test_reverse_taper_curve_matches_ngspice():
+    doc = circuit.load("tone-knob")
+    doc["parts"]["TONE"]["taper"] = "reverse"
+    f, v = run_text(circuit.netlist(doc, {"TONE": .3}), "reverse_taper", "ac dec 20 20 16k", ["v(a)"])
+    got = browser({"doc": circuit.for_browser(doc), "settings": {"TONE": .3}, "freqs": list(f.real)})["gain"]
+    assert np.max(abs(db(got) - db(abs(v)))) < .05
+
+
 BOOST = circuit.load("clean-boost")
 
 

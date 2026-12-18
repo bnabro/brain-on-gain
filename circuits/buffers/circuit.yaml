@@ -12,6 +12,7 @@ parts:
 
   PUL:
     kind: inductor
+    stand_in: the guitar's pickup
     value: 2.5
     pins: [emf, coil]
     name: Pickup coil
@@ -22,6 +23,7 @@ parts:
 
   PUR:
     kind: resistor
+    stand_in: the guitar's pickup
     value: 6k
     pins: [coil, hot]
     name: Pickup wire resistance
@@ -30,6 +32,7 @@ parts:
 
   PUC:
     kind: capacitor
+    stand_in: the guitar's pickup
     value: 100p
     pins: [hot, gnd]
     name: Pickup's own capacitance
@@ -38,6 +41,7 @@ parts:
 
   CABLE1:
     kind: capacitor
+    stand_in: a guitar cable
     value: 300p
     pins: [hot, gnd]
     name: Guitar cable
@@ -45,6 +49,7 @@ parts:
 
   RBY:
     kind: resistor
+    stand_in: a footswitch contact, closed or open
     value: 1
     pins: [hot, far]
     name: True-bypass switch
@@ -55,6 +60,7 @@ parts:
 
   RSI:
     kind: resistor
+    stand_in: a footswitch contact, closed or open
     value: 1G
     pins: [hot, bin]
     name: Buffer input switch
@@ -121,6 +127,7 @@ parts:
 
   RSO:
     kind: resistor
+    stand_in: a footswitch contact, closed or open
     value: 1G
     pins: [bo, far]
     name: Buffer output switch
@@ -129,6 +136,7 @@ parts:
 
   CABLE2:
     kind: capacitor
+    stand_in: the cables after the pedal
     value: 300p
     pins: [far, gnd]
     name: Cable after
@@ -136,6 +144,7 @@ parts:
 
   LOAD:
     kind: resistor
+    stand_in: the next pedal's or amp's input
     value: 1M
     pins: [far, gnd]
     name: Next input

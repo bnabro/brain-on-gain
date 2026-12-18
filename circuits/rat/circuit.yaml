@@ -120,6 +120,7 @@ parts:
 
   RSW:
     kind: resistor
+    stand_in: a switch, closed or open
     value: 1
     pins: [k, kd]
     name: Diode switch
@@ -172,6 +173,7 @@ parts:
 
   RBUF:
     kind: resistor
+    stand_in: the input of the RAT's one-transistor output buffer
     value: 1M
     pins: [f, gnd]
     name: Output buffer

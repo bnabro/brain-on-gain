@@ -1,0 +1,172 @@
+"""The parts catalog (circuits/catalog.yaml): which values and part numbers exist, whether a circuit's
+parts are all real, and the parts list (bill of materials) for a circuit."""
+import math
+from collections import OrderedDict
+from functools import lru_cache
+
+import yaml
+
+from engine.circuit import CIRCUITS, CircuitError, number
+
+SEMICONDUCTORS = ("diode", "transistor", "opamp")
+LIMIT = 1e-6  # values match when they agree to a millionth
+
+
+@lru_cache
+def load():
+    return yaml.safe_load((CIRCUITS / "catalog.yaml").read_text())
+
+
+def series_values(name, low, high):
+    """Every value of an E series from low to high, rounded the way they're printed."""
+    steps, out = load()["series"][name], []
+    for decade in range(math.floor(math.log10(low)) - 1, math.ceil(math.log10(high)) + 1):
+        for s in steps:
+            v = float(f"{s * 10 ** decade:.3g}")
+            if low * (1 - LIMIT) <= v <= high * (1 + LIMIT):
+                out.append(v)
+    return sorted(set(out))
+
+
+def values(kind, kind_type=None):
+    c = load()
+    if kind == "resistor":
+        r = c["resistor"]
+        return series_values(r["series"], number(r["from"]), number(r["to"]))
+    if kind == "capacitor":
+        types = [kind_type] if kind_type else list(c["capacitor"])
+        return sorted({v for t in types for v in series_values(c["capacitor"][t]["series"], number(c["capacitor"][t]["from"]), number(c["capacitor"][t]["to"]))})
+    if kind in ("pot", "battery"):
+        return [number(v) for v in c[kind]["values"]]
+    raise ValueError(f"{kind} has part numbers, not values")
+
+
+def same(a, b):
+    return abs(a - b) <= LIMIT * max(abs(a), abs(b))
+
+
+def capacitor_type(part):
+    """Ceramic below 1 nF, film from 1 nF to 1 µF, electrolytic above, unless the part says otherwise."""
+    if part.get("type"):
+        return part["type"]
+    v = number(part["value"])
+    return "ceramic" if v < 1e-9 * (1 - LIMIT) else "film" if v <= 1e-6 * (1 + LIMIT) else "electrolytic"
+
+
+def part_number(part):
+    """The catalog part a diode, transistor or op amp stands for."""
+    kind, c = part["kind"], load()
+    if part.get("part"):
+        if part["part"] not in c[kind]:
+            raise CircuitError(f"there's no {kind} {part['part']!r} in the catalog")
+        return part["part"]
+    for name, entry in c[kind].items():
+        if str(entry["model"]) == str(part.get("model")):
+            return name
+    raise CircuitError(f"no {kind} in the catalog uses the model {part.get('model')!r}")
+
+
+def is_part(part):
+    """Whether a part belongs on a parts list: not the signal source, the ideal 4.5 V reference, or a stand-in."""
+    return part["kind"] not in ("input", "source") and not part.get("stand_in")
+
+
+def problem(pid, part):
+    """Why a part isn't something you can buy, or None."""
+    if not is_part(part):
+        return None
+    kind = part["kind"]
+    if kind in SEMICONDUCTORS:
+        try:
+            part_number(part)
+        except CircuitError as e:
+            return f"{pid}: {e}"
+        return None
+    if kind == "inductor":
+        return f"{pid}: the catalog has no inductors yet; mark it stand_in if it stands for something else"
+    if kind == "capacitor":
+        t = capacitor_type(part)
+        if t not in load()["capacitor"]:
+            return f"{pid}: capacitors come as {', '.join(load()['capacitor'])}, not {t!r}"
+        ok = values("capacitor", t)
+    else:
+        ok = values(kind)
+    v = number(part["value"])
+    if not any(same(v, o) for o in ok):
+        nearest = sorted(ok, key=lambda o: abs(math.log(o / v)))[:2]
+        return f"{pid}: {part['value']} isn't a value you can buy as a {kind}; the nearest are {', '.join(show(kind, n) for n in sorted(nearest))}"
+    if kind == "pot" and part.get("taper", "linear") not in load()["pot"]["tapers"]:
+        return f"{pid}: pots come with tapers {', '.join(load()['pot']['tapers'])}"
+    return None
+
+
+def problems(doc):
+    return [p for pid, part in doc["parts"].items() if (p := problem(pid, part))]
+
+
+def show(kind, v):
+    """A value the way it's printed on parts and in shop listings: 4.7kΩ, 22nF, A100k, 9 V."""
+    def scaled(units):
+        for scale, mark in units:
+            if v >= scale * (1 - LIMIT):
+                return f"{v / scale:.4g}{mark}"
+        return f"{v / units[-1][0]:.4g}{units[-1][1]}"
+    if kind == "resistor":
+        return scaled([(1e6, "M"), (1e3, "k"), (1, "")]) + "Ω"
+    if kind == "pot":
+        return scaled([(1e6, "M"), (1e3, "k"), (1, "")])
+    if kind == "capacitor":
+        return scaled([(1e-6, "µ"), (1e-9, "n"), (1e-12, "p")]) + "F"
+    if kind == "battery":
+        return f"{v:.3g} V"
+    return f"{v:.3g}"
+
+
+def bom(doc):
+    """The parts list: one row per distinct part, with how many and which parts in the drawing they are."""
+    c, rows = load(), OrderedDict()
+    for pid, part in doc["parts"].items():
+        if not is_part(part):
+            continue
+        kind = part["kind"]
+        if kind in SEMICONDUCTORS:
+            name = part_number(part)
+            entry = c[kind][name]
+            key, row = (kind, name), {"part": name, "description": entry["description"], "note": entry.get("note", "")}
+            row["per_package"] = entry.get("channels", 1)
+        elif kind == "capacitor":
+            t = capacitor_type(part)
+            entry = c["capacitor"][t]
+            v = number(part["value"])
+            key, row = (kind, t, round(v, 15)), {"part": show(kind, v), "description": entry["description"], "note": entry.get("note", "")}
+        elif kind == "pot":
+            v, taper = number(part["value"]), part.get("taper", "linear")
+            letter = c["pot"]["tapers"][taper]
+            key, row = (kind, round(v), taper), {"part": f"{letter}{show(kind, v)}", "description": f"{c['pot']['description']}, {taper} taper", "note": ""}
+        else:
+            v = number(part["value"])
+            key, row = (kind, round(v, 15)), {"part": show(kind, v), "description": c[kind]["description"], "note": ""}
+        found = rows.setdefault(key, {"kind": kind, **row, "refs": []})
+        found["refs"].append(pid)
+    out = []
+    for r in rows.values():
+        per = r.pop("per_package", 1)
+        r["quantity"] = math.ceil(len(r["refs"]) / per)
+        if per > 1 and len(r["refs"]) > 1:
+            shared = "One chip holds both " + " and ".join(r["refs"]) if len(r["refs"]) == 2 else f"Each chip holds {per} of these"
+            r["note"] = (r["note"] + " " if r["note"] else "") + shared + "."
+        out.append(r)
+    order = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "battery"]
+    return sorted(out, key=lambda r: (order.index(r["kind"]), r["refs"][0]))
+
+
+def for_browser():
+    """Everything the editor needs to offer only real parts."""
+    c = load()
+    return {
+        "resistor": {"values": values("resistor"), "description": c["resistor"]["description"]},
+        "capacitor": {t: {"values": values("capacitor", t), "description": e["description"], "note": e.get("note", "")} for t, e in c["capacitor"].items()},
+        "pot": {"values": values("pot"), "tapers": c["pot"]["tapers"], "description": c["pot"]["description"]},
+        "battery": {"values": values("battery"), "description": c["battery"]["description"]},
+        **{k: {name: {**e, "model": str(e["model"])} for name, e in c[k].items()} for k in SEMICONDUCTORS},
+    }

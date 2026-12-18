@@ -104,9 +104,17 @@
 
   /* How much of the track sits between the first pin and the wiper, for a knob turned `pos` of the way.
      Linear tracks change evenly. Audio tracks (used for volume) change slowly at first: about 10%
-     of the track at half way, like the common "A" taper. */
+     of the track at half way, like the common "A" taper. Reverse audio ("C") is its mirror image. */
   function taper(kind, pos) {
-    return kind === "audio" ? (Math.pow(10, 2 * pos) - 1) / 99 : pos;
+    if (kind === "audio") return (Math.pow(10, 2 * pos) - 1) / 99;
+    if (kind === "reverse") return 1 - taper("audio", 1 - pos);
+    return pos;
+  }
+  // The other way round: where to turn a knob so this share of the track is before the wiper.
+  function untaper(kind, share) {
+    if (kind === "audio") return Math.log10(99 * share + 1) / 2;
+    if (kind === "reverse") return 1 - untaper("audio", 1 - share);
+    return share;
   }
 
   // The linear equations. `cap` is how much a capacitor conducts and `coil` how much a coil resists
@@ -424,6 +432,6 @@
     return Object.fromEntries(net.names.map((n, k) => [n, op.y[skip + k]]));
   }
 
-  const api = { pieces, response, run, operating, taper, GROUND };
+  const api = { pieces, response, run, operating, taper, untaper, GROUND };
   if (typeof module !== "undefined") module.exports = api; else root.Circuit = api;
 })(typeof self !== "undefined" ? self : this);
