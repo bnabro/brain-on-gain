@@ -120,6 +120,10 @@ def build_low_pass(page):
     page.click("[data-tool=ground]"); page.mouse.move(*at(500, 360)); page.mouse.click(*at(500, 360))
 
 
+def test_the_editor_says_where_it_sits_in_the_course(editor):
+    assert editor.inner_text("#where").startswith("Module 1 · Lesson 11: Design your own pedal")
+
+
 def test_a_new_design_says_what_it_still_needs(editor):
     text = editor.inner_text("#problems")
     assert "IN has a leg that isn't connected to anything" in text
@@ -277,6 +281,7 @@ def test_saving_signs_you_in_then_saves_to_your_account(editor, site):
 
 def test_every_lesson_links_to_its_circuit_in_the_editor(editor, site):
     editor.goto(site + "learn.html?lesson=fuzz", wait_until="domcontentloaded")
+    assert editor.inner_text("#lessontitle").startswith("Module 1 · Lesson 5: ")
     editor.click("text=Open in the editor")
     editor.wait_for_url("**/editor.html")
     editor.wait_for_selector(".bom")

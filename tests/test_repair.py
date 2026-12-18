@@ -103,7 +103,7 @@ def test_the_bench_plays_through_and_leaves_your_design_alone(editor, site):
     mine = draft(editor)  # the learner's own design, from the blank editor
     editor.goto(site + "editor.html?repair=clean-boost", wait_until="domcontentloaded")
     editor.wait_for_selector("#repair .ticket")
-    assert "Lesson 12: Fix the clean boost" in editor.inner_text("#where")
+    assert "Module 2 · Lesson 2: Fix the clean boost" in editor.inner_text("#where")
     assert not editor.is_visible("[data-tool=resistor]") and not editor.is_visible("#save")  # nothing to edit on the bench
     assert "Battery +\t9.00 V" in editor.inner_text("#repair table")  # what a working one reads
 
@@ -129,6 +129,8 @@ def test_the_bench_plays_through_and_leaves_your_design_alone(editor, site):
             editor.click("[data-next]")
     assert "All 6 fixed" in editor.inner_text("#repair")
     assert draft(editor) == mine
+    kept = editor.evaluate("JSON.parse(localStorage.getItem('brainongain.progress'))")["lessons"]["repair:clean-boost"]
+    assert kept["done"] and sorted(kept["answered"]) == ["0", "1", "2", "3", "4", "5"]
 
 
 def test_hear_the_broken_one_a_working_one_and_trace_the_signal(editor, site):
@@ -146,8 +148,24 @@ def test_hear_the_broken_one_a_working_one_and_trace_the_signal(editor, site):
 
 def test_the_course_map_leads_to_the_bench(editor, site):
     editor.goto(site + "course.html", wait_until="domcontentloaded")
+    editor.wait_for_selector(".module")
     stop = editor.locator(".stop", has_text="Fix the clean boost")
     assert "repair bench" in stop.inner_text().lower()
     stop.locator("a.go").click()
     editor.wait_for_url("**/editor.html?repair=clean-boost")
     editor.wait_for_selector("#repair .ticket")
+
+
+def test_the_bench_remembers_what_you_fixed(editor, site):
+    editor.goto(site + "editor.html?repair=clean-boost", wait_until="domcontentloaded")
+    editor.wait_for_selector("#repair .ticket")
+    fix(editor, "BAT")
+    editor.reload()
+    editor.wait_for_selector("#repair .ticket")
+    assert "Picking up at boost 2" in editor.inner_text("#status")
+    assert "boost 2 of 6 · 1 fixed" in editor.inner_text("#repair h2").lower()  # shown in capitals
+    assert "It makes no sound at all" in editor.inner_text("#repair .ticket")
+    editor.goto(site + "course.html", wait_until="domcontentloaded")
+    stop = editor.locator(".stop", has_text="Fix the clean boost")
+    editor.wait_for_selector(".stop .tick")
+    assert "1 of 6 fixed" in stop.inner_text() and stop.locator("a.go").inner_text() == "Carry on"

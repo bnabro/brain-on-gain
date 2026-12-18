@@ -223,7 +223,8 @@ function benchPanel() {
     const v = node === "gnd" ? 0 : model.goodOp?.[node];
     return `<tr><td>${esc(r.name)}</td><td>${v === undefined ? "–" : volts(v)}</td></tr>`;
   }).join("");
-  let h = `<h2>Repair bench <span class="kind">Boost ${bench.index + 1} of ${n}</span></h2>
+  const fixed = fixedBefore(bench.name).size;
+  let h = `<h2>Repair bench <span class="kind">Boost ${bench.index + 1} of ${n}${fixed ? ` · ${fixed} fixed` : ""}</span></h2>
     <p class="ticket"><b>The customer says:</b> “${esc(f.complaint)}”</p>`;
   if (bench.fixed) {
     h += `<div class="verdict good" role="status"><p><b>Fixed.</b> ${bench.tries ? `It took ${bench.tries + 1} replacements.` : "First time, no parts wasted."}</p><p>${esc(f.explain)}</p></div>`;
@@ -240,9 +241,17 @@ function benchPanel() {
     <p><button data-good="1" aria-pressed="${hearGood}">Hear a working one</button></p>`;
   el.innerHTML = h;
 }
+const fixedBefore = (name) => new Set(Object.keys(self.Progress.read().lessons["repair:" + name]?.answered || {}));
+function courseLine(item, title) { // the lesson line under the brand: where this page sits in the course
+  $("where").innerHTML = `${item ? `Module ${item.module} · Lesson ${item.number}: ` : ""}<b>${esc(title)}</b> · <a href="course.html">Course map</a>`;
+}
 function replace(pid) {
-  const f = bench.data.faults[bench.index];
-  if (pid === f.part) { bench.fixed = true; bench.verdict = null; selected = null; }
+  const f = bench.data.faults[bench.index], id = "repair:" + bench.name;
+  if (pid === f.part) {
+    bench.fixed = true; bench.verdict = null; selected = null;
+    self.Progress.answered(id, String(bench.index));
+    if (fixedBefore(bench.name).size === bench.data.faults.length) self.Progress.finished(id, "done");
+  }
   else {
     bench.tries++;
     bench.verdict = `You fitted a new ${pid}, but the boost still has the same problem. That part was fine. Swapping parts until it works gets expensive: measure first, and replace what the readings point to.`;
@@ -255,12 +264,14 @@ async function openRepair(name) {
   try {
     [lesson, data] = await Promise.all([`lessons/${encodeURIComponent(name)}.json`, `lessons/repair-${encodeURIComponent(name)}.json`].map(async (u) => { const r = await fetch(u); if (!r.ok) throw Error(r.status); return r.json(); }));
   } catch { return status("The repair bench couldn't load. Check your connection and reload the page."); }
-  bench = { data, index: 0, tries: 0, fixed: false, hint: false, verdict: null };
+  await self.Progress.sync().catch(() => false); // signed in: pick up what you fixed on another device
+  const before = fixedBefore(name), next = data.faults.findIndex((_, i) => !before.has(String(i)));
+  bench = { name, data, index: next < 0 ? 0 : next, tries: 0, fixed: false, hint: false, verdict: null };
   document.body.classList.add("repairing");
-  const n = course.findIndex((l) => l.repair === name);
-  $("where").innerHTML = `${n >= 0 ? `Lesson ${n + 1}: ` : ""}<b>${esc(data.title)}</b> · <a href="course.html">Course map</a>`;
+  courseLine(course.find((l) => l.repair === name), data.title);
+  const welcome = !before.size ? "" : next < 0 ? `You've fixed all ${data.faults.length} before. Here they are again.` : `Welcome back: you've fixed ${before.size} of ${data.faults.length}. Picking up at boost ${next + 1}.`;
   document.title = `${data.title} · Your Brain on Gain`;
-  load(fromLesson(lesson));
+  load(fromLesson(lesson), null, welcome);
   setTool("probe");
 }
 function readout() {
@@ -945,6 +956,8 @@ async function save() {
     cat = c; course = plan.lessons; // every stop on the map (the Open dialog lists the ones with circuits)
   } catch { status("The editor couldn't load. Check your connection and reload the page."); return; }
   const q = new URLSearchParams(location.search), draft = readDraft();
+  const me = course.find((l) => l.href === "editor.html");
+  if (me) courseLine(me, me.title);
   setTool("select"); drawPlayer();
   const resume = draft?.saveAfterSignIn && A.signedIn(); // back from signing in to save: finish saving
   if (q.get("repair")) return openRepair(q.get("repair"));

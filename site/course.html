@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>The course · Your Brain on Gain</title>
-<meta name="claude:search" content="Your Brain on Gain course map: guitar circuits from the knobs on your guitar to fuzz, overdrive and amplifiers, at two depths. Player explains in plain words; Engineer adds the maths, checked by a circuit simulator.">
+<meta name="claude:search" content="Your Brain on Gain course map, in three modules: how pedals work (gain, clipping, and designing your own), bench work (measuring, testing and troubleshooting), and amplifiers. Player explains in plain words; Engineer adds the maths, checked by a circuit simulator.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@85..110,400..800&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -24,7 +24,7 @@
       </span>
       <p class="small">Want something to play with first? <a href="overdrive.html">Build an overdrive pedal</a> in ten minutes, no electronics knowledge needed.</p>
     </div>
-    <ol id="path" class="path"></ol>
+    <div id="path"></div>
   </section>
 </main>
 <footer>
@@ -36,24 +36,42 @@
 <script>
 {
   const $ = (id) => document.getElementById(id), P = self.Progress;
-  const KIND = { circuit: "Circuit", analysis: "Analysis", project: "Project", repair: "Repair bench" };
+  const KIND = { circuit: "Circuit", analysis: "Analysis", project: "Project", repair: "Repair bench", bench: "Bench skills" };
   let plan;
+  // How far you are with one stop: { done, started, ticks } (ticks: the HTML shown beside its button).
+  function status(l, p) {
+    if (l.repair) {
+      const r = p.lessons["repair:" + l.repair] || {}, fixed = Object.keys(r.answered || {}).length;
+      const tick = r.done ? `<span class="tick on">✓ All ${l.faults} fixed</span>` : fixed ? `<span class="tick">${fixed} of ${l.faults} fixed</span>` : "";
+      return { done: !!r.done, started: fixed > 0, ticks: tick };
+    }
+    if (!l.lesson) return { done: false, started: false, ticks: "" };
+    const done = p.lessons[l.lesson] || {}, depths = l.engineer_only ? ["engineer"] : ["player", "engineer"];
+    const ticks = depths.map((d) => `<span class="tick${done[d] ? " on" : ""}" title="${d === "player" ? "Player" : "Engineer"} depth ${done[d] ? "done" : "not done yet"}">${done[d] ? "✓" : ""} ${d === "player" ? "Player" : "Engineer"}</span>`).join("");
+    return { done: depths.some((d) => done[d]), started: depths.some((d) => done[d]), ticks };
+  }
+  function stop(l, p, depth) {
+    const s = status(l, p), side = l.kind === "analysis" && depth === "player";
+    const go = l.href ? `<a class="go button" href="${l.href}">${s.done ? "Go again" : s.started ? "Carry on" : "Start"}</a>` : `<span class="soon">Coming soon</span>`;
+    const deeper = l.deeper ? ` <a class="button" href="${l.deeper.href}">${l.deeper.title}</a>` : "";
+    return `<li class="stop ${l.kind}${l.href ? "" : " later"}${side ? " side" : ""}">
+      <span class="num">${l.number}</span>
+      <div><p class="kind">${KIND[l.kind] || ""}${l.kind === "analysis" ? " · Engineer" : ""}${side ? " · optional side path" : ""}</p>
+      <h3>${l.title}</h3><p>${l.summary}</p><p class="actions">${go}${deeper} ${s.ticks}</p></div></li>`;
+  }
   function draw() {
     const p = P.read(), depth = p.depth;
     for (const d of ["player", "engineer"]) $("depth-" + d).setAttribute("aria-pressed", depth === d);
-    $("path").innerHTML = plan.lessons.map((l, i) => {
-      const done = l.lesson && p.lessons[l.lesson] || {}, side = l.kind === "analysis" && depth === "player";
-      const ticks = l.lesson ? (l.engineer_only ? ["engineer"] : ["player", "engineer"]).map((d) => `<span class="tick${done[d] ? " on" : ""}" title="${d === "player" ? "Player" : "Engineer"} depth ${done[d] ? "done" : "not done yet"}">${done[d] ? "✓" : ""} ${d === "player" ? "Player" : "Engineer"}</span>`).join("") : "";
-      const go = l.href ? `<a class="go button" href="${l.href}">${l.lesson && (done.player || done.engineer) ? "Go again" : "Start"}</a>` : `<span class="soon">Coming soon</span>`;
-      const deeper = l.deeper ? ` <a class="button" href="${l.deeper.href}">${l.deeper.title}</a>` : "";
-      return `<li class="stop ${l.kind}${l.href ? "" : " later"}${side ? " side" : ""}">
-        <span class="num">${i + 1}</span>
-        <div><p class="kind">${KIND[l.kind] || ""}${l.kind === "analysis" ? " · Engineer" : ""}${side ? " · optional side path" : ""}</p>
-        <h2>${l.title}</h2><p>${l.summary}</p><p class="actions">${go}${deeper} ${ticks}</p></div></li>`;
+    $("path").innerHTML = plan.modules.map((m) => {
+      const built = m.lessons.filter((l) => l.lesson || l.repair), done = built.filter((l) => status(l, p).done).length;
+      const how = built.length ? `${done} of ${built.length} done` : "Coming soon";
+      return `<section class="module" aria-labelledby="module-${m.number}">
+        <div class="modhead"><p class="kind">Module ${m.number} · ${how}</p><h2 id="module-${m.number}">${m.title}</h2><p>${m.summary}</p></div>
+        <ol class="path">${m.lessons.map((l) => stop(l, p, depth)).join("")}</ol></section>`;
     }).join("");
   }
   document.addEventListener("click", (e) => { const d = e.target.closest("[data-depth]")?.dataset.depth; if (d) { P.setDepth(d); draw(); } });
-  fetch("lessons/course.json").then((r) => r.json()).then((c) => { plan = c; draw(); }).catch(() => { $("path").innerHTML = "<li>The course map couldn't load. Reload the page to try again.</li>"; });
+  fetch("lessons/course.json").then((r) => r.json()).then((c) => { plan = c; draw(); }).catch(() => { $("path").innerHTML = "<p>The course map couldn't load. Reload the page to try again.</p>"; });
   Account.mount($("account"));
   Account.settings().then((c) => { if (!c) $("kept").textContent = "Your progress is saved in this browser only."; });
   P.sync().then((synced) => { if (synced) { $("kept").textContent = "Your progress is saved with your account."; if (plan) draw(); } })
