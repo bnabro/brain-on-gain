@@ -133,8 +133,9 @@
       top: (which) => tonal(which).top - tonal(which).mean,
       level: (f, which) => { const s = tonal(which); return s.amps[Math.round(f / s.base)] / Math.max(...s.amps); }, // a pitch against the loudest
       undertone: (which) => { const s = tonal(which), big = Math.max(...s.amps); return s.amps.findIndex((a) => a >= big / 100) * s.base; },
-      corner: () => { // where the treble has fallen 3 dB below the level at 100 Hz
-        const g = sweep(), ref = at(settings, 100) / Math.SQRT2;
+      corner: (from) => { // where the treble has fallen 3 dB below the level at 100 Hz; corner("x") for the part after point x
+        const g = from ? (curve["from" + from + JSON.stringify(settings)] ??= ((o, i) => o.map((v, j) => v / i[j]))(sweep(), C.response(doc, settings, SWEEP, from))) : sweep();
+        const ref = (from ? at(settings, 100) / at(settings, 100, from) : at(settings, 100)) / Math.SQRT2;
         for (let j = SWEEP.length - 1; j > 0; j--) if (g[j - 1] >= ref && SWEEP[j - 1] >= 100) {
           const t = (g[j - 1] - ref) / (g[j - 1] - g[j]); return SWEEP[j - 1] * Math.pow(SWEEP[j] / SWEEP[j - 1], t);
         }

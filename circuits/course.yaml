@@ -22,8 +22,7 @@ lessons:
     deeper: { title: Inside its tone knob, href: tone.html }
   - lesson: harmonics
     kind: analysis
-  - title: A RAT or Distortion+ style pedal
-    summary: Hard clipping to ground, compared with soft clipping in feedback.
+  - lesson: rat
     kind: circuit
   - title: Headroom and power
     summary: 9 V versus 18 V, and what a pedal's power section does.

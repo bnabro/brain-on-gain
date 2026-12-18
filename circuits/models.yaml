@@ -10,6 +10,16 @@ opamp:
     output_ohms: 75
     headroom_v: 1.5         # the output can't get closer than this to either supply rail
     slew_v_per_us: 1        # the fastest the output can move
+  LM308:
+    about: >
+      The RAT's op amp. An old, slow design: with the 30 pF compensation capacitor the RAT gives it, it slews
+      at about a third of a volt per microsecond, a third of a 4558's speed.
+    gain_db: 106
+    bandwidth_hz: 1.0e+6
+    input_ohms: 4.0e+7
+    output_ohms: 75
+    headroom_v: 1.0
+    slew_v_per_us: 0.3
 
 # Diodes. Junction capacitance is treated as fixed in the browser; ngspice also varies it with voltage.
 diode:
