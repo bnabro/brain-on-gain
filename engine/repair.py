@@ -11,7 +11,7 @@ from engine import circuit
 from engine.circuit import CIRCUITS, CircuitError, number
 
 FAULTS = {  # which kinds of part each fault can happen to (as in site/faults.js)
-    "open": {"resistor", "pot", "capacitor", "transistor", "diode"},
+    "open": {"resistor", "pot", "capacitor", "transistor", "diode", "opamp"},
     "short": {"capacitor", "diode", "transistor"},
     "value": {"resistor", "capacitor", "pot"},
     "low": {"battery"},
@@ -40,6 +40,8 @@ def pin_ok(doc, ref):
 
 
 def check(bench, doc):
+    if not isinstance(bench.get("noun", "pedal"), str) or not bench.get("noun", "pedal").strip():
+        raise CircuitError("noun: what's on the bench, in a word or two (like \"boost\")")
     for key in ("title", "summary", "intro"):
         if not str(bench.get(key, "")).strip():
             raise CircuitError(f"the repair bench needs a {key}")
@@ -65,6 +67,9 @@ def check(bench, doc):
                 raise CircuitError(f"{where}: says what value is there instead")
         elif "value" in f:
             raise CircuitError(f"{where}: only a wrong value or a low battery has a value")
+        for other in f.get("accept") or []:  # another part whose replacement fixes it too: the other half of a dual chip
+            if other not in doc["parts"]:
+                raise CircuitError(f"{where}: accept {other}: no such part")
         for key in ("shows", "signal"):
             for ref in f.get(key) or {}:
                 if not pin_ok(doc, ref):
@@ -77,7 +82,8 @@ def check(bench, doc):
 def for_browser(name):
     bench, _ = load(name)
     fault = lambda f: {"part": f["part"], "fault": f["fault"], **{k: " ".join(str(f[k]).split()) for k in ("complaint", "hint", "explain")},
-                       **({"value": float(number(f["value"]))} if "value" in f else {})}
-    return {"name": name, "title": bench["title"], "summary": " ".join(bench["summary"].split()),
+                       **({"value": float(number(f["value"]))} if "value" in f else {}),
+                       **({"accept": f["accept"]} if f.get("accept") else {})}
+    return {"name": name, "title": bench["title"], "noun": bench.get("noun", "pedal"), "summary": " ".join(bench["summary"].split()),
             "intro": " ".join(bench["intro"].split()), "reference": bench.get("reference") or [],
             "faults": [fault(f) for f in bench["faults"]]}

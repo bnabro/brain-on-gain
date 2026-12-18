@@ -224,11 +224,12 @@ function benchPanel() {
     return `<tr><td>${esc(r.name)}</td><td>${v === undefined ? "–" : volts(v)}</td></tr>`;
   }).join("");
   const fixed = fixedBefore(bench.name).size;
-  let h = `<h2>Repair bench <span class="kind">Boost ${bench.index + 1} of ${n}${fixed ? ` · ${fixed} fixed` : ""}</span></h2>
+  const noun = d.noun[0].toUpperCase() + d.noun.slice(1);
+  let h = `<h2>Repair bench <span class="kind">${esc(noun)} ${bench.index + 1} of ${n}${fixed ? ` · ${fixed} fixed` : ""}</span></h2>
     <p class="ticket"><b>The customer says:</b> “${esc(f.complaint)}”</p>`;
   if (bench.fixed) {
     h += `<div class="verdict good" role="status"><p><b>Fixed.</b> ${bench.tries ? `It took ${bench.tries + 1} replacements.` : "First time, no parts wasted."}</p><p>${esc(f.explain)}</p></div>`;
-    h += bench.index + 1 < n ? `<p><button class="go" data-next="1">Next boost</button></p>` : `<p><b>All ${n} fixed.</b> That's the core of every repair: check the power, check the bias against a working one, then follow the signal. <a href="course.html">Back to the course map</a></p>`;
+    h += bench.index + 1 < n ? `<p><button class="go" data-next="1">Next ${esc(d.noun)}</button></p>` : `<p><b>All ${n} fixed.</b> That's the core of every repair: check the power, check the bias against a working one, then follow the signal. <a href="course.html">Back to the course map</a></p>`;
   } else {
     if (bench.index === 0) h += `<p>${esc(d.intro)}</p>`;
     h += `<p class="small">Use <b>Probe</b> to measure and Listen to trace the signal, then pick the part you think failed and replace it.</p>`;
@@ -247,14 +248,14 @@ function courseLine(item, title) { // the lesson line under the brand: where thi
 }
 function replace(pid) {
   const f = bench.data.faults[bench.index], id = "repair:" + bench.name;
-  if (pid === f.part) {
+  if (pid === f.part || f.accept?.includes(pid)) { // `accept`: replacing this fixes it too, like the other half of the same chip
     bench.fixed = true; bench.verdict = null; selected = null;
     self.Progress.answered(id, String(bench.index));
     if (fixedBefore(bench.name).size === bench.data.faults.length) self.Progress.finished(id, "done");
   }
   else {
     bench.tries++;
-    bench.verdict = `You fitted a new ${pid}, but the boost still has the same problem. That part was fine. Swapping parts until it works gets expensive: measure first, and replace what the readings point to.`;
+    bench.verdict = `You fitted a new ${pid}, but the ${bench.data.noun} still has the same problem. That part was fine. Swapping parts until it works gets expensive: measure first, and replace what the readings point to.`;
     if (bench.tries >= 2) bench.hint = true;
   }
   refresh();
@@ -269,7 +270,7 @@ async function openRepair(name) {
   bench = { name, data, index: next < 0 ? 0 : next, tries: 0, fixed: false, hint: false, verdict: null };
   document.body.classList.add("repairing");
   courseLine(course.find((l) => l.repair === name), data.title);
-  const welcome = !before.size ? "" : next < 0 ? `You've fixed all ${data.faults.length} before. Here they are again.` : `Welcome back: you've fixed ${before.size} of ${data.faults.length}. Picking up at boost ${next + 1}.`;
+  const welcome = !before.size ? "" : next < 0 ? `You've fixed all ${data.faults.length} before. Here they are again.` : `Welcome back: you've fixed ${before.size} of ${data.faults.length}. Picking up at ${data.noun} ${next + 1}.`;
   document.title = `${data.title} · Your Brain on Gain`;
   load(fromLesson(lesson), null, welcome);
   setTool("probe");

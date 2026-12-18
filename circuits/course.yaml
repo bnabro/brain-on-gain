@@ -58,11 +58,9 @@ modules:
           Resistor colour bands, capacitor codes and transistor pinouts, so you can check that the
           part in your hand is the part on the schematic.
         kind: bench
-      - title: Fix the fuzz
-        summary: Two transistors feeding each other, so one bad part can make both read wrong. Find which.
+      - repair: fuzz
         kind: repair
-      - title: Fix the Tube Screamer
-        summary: Op amp faults, a missing bias voltage, and clipping diodes that have failed.
+      - repair: tube-screamer
         kind: repair
       - title: Soldering and safe repairs
         summary: >

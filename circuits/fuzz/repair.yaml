@@ -1,0 +1,105 @@
+# The repair bench for the two-transistor fuzz. Its two transistors hold each other in place
+# through R4, so one bad part can make both read wrong: the skill here is following that loop to
+# the part that's really at fault. Faults and readings work as in clean-boost/repair.yaml.
+title: Fix the fuzz
+noun: fuzz
+summary: >
+  Two transistors that hold each other in place, so one bad part can make both read wrong.
+  Six broken fuzzes, one at a time: follow the readings around the loop to the part that failed.
+intro: >
+  In this fuzz, R4 carries Q2's emitter voltage back to Q1's base, and Q1's collector sets Q2's
+  base, so each transistor's resting point depends on the other's. A fault anywhere in that loop
+  moves every reading, and the transistor that looks dead often isn't. So don't stop at the first
+  wrong number: ask what would have to be true for all the readings to look like this.
+
+reference:
+  - { pin: BAT.0, name: "Battery +" }
+  - { pin: Q1.base, name: "Q1 base" }
+  - { pin: Q1.collector, name: "Q1 collector (Q2 base)" }
+  - { pin: Q2.emitter, name: "Q2 emitter" }
+  - { pin: Q2.collector, name: "Q2 collector" }
+
+faults:
+  - part: C2
+    fault: open
+    shows: { Q1.base: 0.17, Q1.collector: 0.61, Q2.emitter: 0.42, Q2.collector: 5.36 }
+    signal: { Q2.emitter: 5.6 }
+    complaint: It still works, but it's thin and weak now, and the Fuzz knob doesn't do anything.
+    hint: >
+      Every DC reading matches a working one. So think about what the Fuzz knob does: what does it
+      connect Q2's emitter to, and through what?
+    explain: >
+      C2 had dried out and gone open. The Fuzz knob works by letting the signal at Q2's emitter
+      through to ground via C2, which takes away the emitter's brake on Q2's gain. With C2 open,
+      the knob has nothing to work through, the brake stays on, and the fuzz loses most of its
+      gain. A capacitor carries no DC, so every voltage reads normal; the clue is the signal at
+      Q2's emitter, three times bigger than it should be, because nothing is draining it away.
+
+  - part: Q2
+    fault: open
+    shows: { Q1.base: 0.02, Q1.collector: 8.92, Q2.emitter: 0 }
+    complaint: Completely dead. I already tried a new battery.
+    hint: >
+      Q1's collector is up near 9 volts, so Q1 looks switched off. But what turns Q1 on in this
+      circuit? Follow R4 back to where its voltage comes from.
+    explain: >
+      Q2 had failed open. With no current through Q2, its emitter sits at 0 volts, and R4 carries
+      that 0 volts back to Q1's base, so Q1 switches off too and its collector rises to almost 9
+      volts. Q1 reads exactly like a dead transistor, but it's fine. The real tell is Q2: its
+      base is at almost 9 volts, enough to turn any working transistor hard on, yet nothing comes
+      out of its emitter. In a loop, the part that looks dead is often a victim.
+
+  - part: R4
+    fault: open
+    shows: { Q1.base: 0.10, Q1.collector: 1.36, Q2.collector: 1.17 }
+    complaint: It sputters. Loud notes come out as a gated crackle, and quiet ones don't come out at all.
+    hint: >
+      Both transistors read wrong. What holds Q1's base at its resting voltage? Check the part
+      that ties the two transistors together.
+    explain: >
+      R4 had cracked open. R4 is what holds the pair in place: Q2's emitter voltage, fed back to
+      Q1's base. Without it, Q1's base gets almost nothing (0.1 volts), Q1 barely conducts, its
+      collector rises to 1.4 volts, and that turns Q2 on so hard that its collector falls to 1.2
+      volts, right down near its emitter, with no room left to swing. Every reading is wrong and
+      neither transistor is faulty.
+
+  - part: Q1
+    fault: open
+    shows: { Q1.base: 1.13, Q2.emitter: 1.13 }
+    complaint: Dead silent. It was sputtering for a week before it quit.
+    hint: >
+      This looks a lot like the last fuzz. Compare Q1's base with Q2's emitter. What would make
+      the two ends of R4 read exactly the same?
+    explain: >
+      Q1 had failed open. Its base reads exactly what Q2's emitter does, 1.13 volts, which means no
+      current is flowing through R4 at all: a working Q1 draws current into its base, and that
+      current drops some voltage across R4. Most of the other readings match the open R4, which
+      is why techs compare the two ends of a resistor: a resistor with no voltage across it
+      carries no current, so whatever it feeds isn't taking any.
+
+  - part: FUZZ
+    fault: open
+    shows: { Q2.collector: 8.98 }
+    complaint: Thin and buzzy, and the Fuzz knob crackles and then does nothing at all.
+    hint: >
+      Q2's collector is up near 9 volts, so hardly any current flows through Q2. Where does Q2's
+      current go after its emitter?
+    explain: >
+      The Fuzz knob's track had broken. In this circuit the knob isn't only a control: it's Q2's
+      emitter resistor, the only way Q2's current gets to ground. With the track open, Q2 can
+      barely conduct, so its collector sits at almost 9 volts. Knobs wear out, and a scratchy or
+      dead one is one of the most common faults in old pedals, so a pot is always worth suspecting.
+
+  - part: C3
+    fault: open
+    shows: { Q2.collector: 5.36, Q2.emitter: 0.42 }
+    signal: { C3.0: 106, C3.1: 0 }
+    complaint: No sound at all. It was fine yesterday, and nothing looks burnt.
+    hint: >
+      The DC is perfect, so follow the signal. It's huge at Q2's collector. Listen your way
+      towards the output: where does it vanish?
+    explain: >
+      The output capacitor had broken open. Every voltage reads perfectly, the fuzz is working
+      hard, and a hundred times the guitar's signal reaches C3's input. On the other side, there's
+      nothing. When the DC is right and the sound is gone, trace the signal forward from the input,
+      and the fault is just before the first point where it disappears.

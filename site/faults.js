@@ -3,7 +3,7 @@
 
    A fault is { part, fault } with fault one of:
      open      the part no longer conducts: a cracked resistor, a dried-out or broken capacitor,
-               a transistor with a blown junction
+               a transistor with a blown junction, a dead op amp
      short     the part conducts straight through: a punctured capacitor, a transistor shorted
                collector to emitter
      value     the wrong value was fitted (a misread colour band): `value` says what's there instead
@@ -18,7 +18,7 @@
     if (f.fault === "open") {
       if (k === "resistor" || k === "pot") out[f.part] = { ...p, value: OPEN };
       else if (k === "capacitor") out[f.part] = { ...p, value: 1e-18 };
-      else if (k === "transistor" || k === "diode") delete out[f.part];
+      else if (k === "transistor" || k === "diode" || k === "opamp") delete out[f.part]; // an op amp: a dead chip
       else throw Error(`a ${k} can't go open here`);
     } else if (f.fault === "short") {
       if (k === "capacitor" || k === "diode") out[f.part] = { kind: "resistor", name: p.name, value: SHORT, pins: p.pins };
