@@ -4,6 +4,7 @@ index.html is the front page, with a live tone knob (circuits/tone-knob).
 overdrive.html is the guided builder, which solves the circuit in the browser.
 tone.html opens up the tone knob, solving circuits/ts-tone/circuit.yaml in the browser.
 editor.html draws circuits from catalog parts (catalog.json), and opens any lesson's circuit.
+Its repair mode (editor.html?repair=<name>) breaks parts from circuits/<name>/repair.yaml.
 quick.html is the original comparison page, rendered here with ngspice."""
 import hashlib
 import json
@@ -14,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import numpy as np
 from scipy.io import wavfile
-from engine import catalog, circuit
+from engine import catalog, circuit, repair
 from engine import lesson as lessons
 from engine.mix import finish
 from engine.render import INPUT_PEAK, RATE, dry, lesson, render
@@ -69,6 +70,8 @@ def guided(dist):
     (dist / "lessons").mkdir()
     for path in sorted(CIRCUITS.glob("*/lesson.yaml")):
         (dist / "lessons" / f"{path.parent.name}.json").write_text(json.dumps(lessons.for_browser(path.parent.name), ensure_ascii=False))
+    for name in repair.names():
+        (dist / "lessons" / f"repair-{name}.json").write_text(json.dumps(repair.for_browser(name), ensure_ascii=False))
     (dist / "lessons" / "course.json").write_text(json.dumps(lessons.course(), ensure_ascii=False))
     (dist / "catalog.json").write_text(json.dumps(catalog.for_browser(), ensure_ascii=False))
     (dist / "config.json").write_text("{}\n")  # accounts off; the pipeline fills this in when it deploys

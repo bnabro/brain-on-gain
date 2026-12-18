@@ -112,6 +112,12 @@ def course():
             item.setdefault("summary", lesson["summary"])
             item["engineer_only"] = bool(lesson.get("engineer_only"))
             item["href"] = f"learn.html?lesson={item['lesson']}"
+        elif item.get("repair"):  # a repair bench, in the editor
+            from engine import repair
+            bench, _ = repair.load(item["repair"])
+            item.setdefault("title", bench["title"])
+            item.setdefault("summary", " ".join(bench["summary"].split()))
+            item["href"] = f"editor.html?repair={item['repair']}"
     return plan
 
 

@@ -1,0 +1,99 @@
+# The repair bench for the clean boost: six faults, one at a time. Each breaks one part in the
+# simulation while the drawing still shows it as good, so the only way to find it is to measure.
+# Faults (site/faults.js): open, short, value (the wrong value fitted), low (a tired battery).
+# `shows:` is what the meter reads with the fault (DC volts at a pin), and `signal:` how big the
+# guitar's signal is there (times, at 1 kHz). tests/test_repair.py holds both to the simulator,
+# so what the explanation says is what the learner measures.
+title: Fix the clean boost
+summary: >
+  Six broken boosts come in, one at a time. Measure with the probe, listen along the signal path,
+  compare with what a working one reads, and replace the part that failed.
+intro: >
+  Each boost on the bench has one bad part. The drawing shows what should be there, not what is,
+  so you can't see the fault: you have to measure it. Start where a tech starts: is the power
+  there? Then check the transistor's three legs against a working one. If those all look right,
+  the problem is in the signal's path, so listen your way along it.
+
+# What a working one reads: the voltages a service manual prints on its schematic.
+reference:
+  - { pin: BAT.0, name: "Battery +" }
+  - { pin: Q1.base, name: "Q1 base" }
+  - { pin: Q1.collector, name: "Q1 collector" }
+  - { pin: Q1.emitter, name: "Q1 emitter" }
+  - { pin: BOOST.1, name: "Boost knob wiper" }
+
+faults:
+  - part: BAT
+    fault: low
+    value: 5
+    shows: { BAT.0: 5, Q1.base: 0.45 }
+    complaint: It's much quieter than it used to be, and it sounds thin and choked.
+    hint: Before anything else, measure the power. What should the battery read?
+    explain: >
+      The battery was worn out: 5 volts where there should be 9. With less voltage, the bias
+      divider puts the base lower, the transistor barely turns on, and there's far less room for
+      the signal to swing. Every reading in the pedal shifts, so the first thing a tech measures
+      is the supply. It saves chasing a dozen readings that are only wrong because the power is.
+
+  - part: R1
+    fault: open
+    shows: { Q1.base: 0, Q1.collector: 9 }
+    complaint: It makes no sound at all. The guitar's fine through a cable.
+    hint: The power's fine. Look at the transistor's base. What holds it at its resting voltage?
+    explain: >
+      R1 had cracked open. R1 and R2 hold the base at about 0.8 volts; with R1 gone, nothing
+      pulls the base up, so it sits at 0 volts and the transistor is switched fully off. With no
+      current through RC, the collector rises to the full 9 volts. Base at zero and collector at
+      the supply is the classic sign of a transistor that isn't biased on.
+
+  - part: RE
+    fault: value
+    value: 39
+    shows: { Q1.collector: 0.2 }
+    complaint: Since someone worked on it, it sounds fuzzy and splatty, even with the guitar turned down.
+    hint: >
+      Compare the collector with a working one. A collector near 0 volts means the transistor is
+      turned on too hard. Which part sets how hard?
+    explain: >
+      Someone fitted a 39 Ω resistor where RE should be 390 Ω. The colour bands differ only in the
+      third band (black instead of brown), an easy slip. With so little resistance under it, the
+      transistor turns on far harder, pulls the collector down to about 0.2 volts, and has no room
+      left to swing: every note clips against the floor. A wrong value reads on the meter as a
+      bias that's off, even though every part is 'working'.
+
+  - part: Q1
+    fault: short
+    shows: { Q1.collector: 0.34, Q1.emitter: 0.34 }
+    complaint: It worked, then went silent in the middle of a gig.
+    hint: Measure all three of the transistor's legs. Which two read the same, and should they?
+    explain: >
+      The transistor had shorted from collector to emitter, which is how transistors often fail.
+      The tell is two legs that should be volts apart reading exactly the same: collector and
+      emitter both at about a third of a volt. Current flows straight through, whatever the base
+      does, so nothing the guitar does can change it.
+
+  - part: CIN
+    fault: open
+    shows: { Q1.base: 0.78, Q1.collector: 5.34, Q1.emitter: 0.14 }
+    signal: { Q1.base: 0 }
+    complaint: No sound at all. The battery's new, and nothing looks burnt.
+    hint: >
+      Every DC reading matches a working one, so the bias is fine and the fault is in the signal's
+      path. Listen at the base. Does the guitar get there?
+    explain: >
+      The input capacitor had broken open. A capacitor blocks DC anyway, so every voltage in the
+      pedal reads exactly right: the meter can't see this one. The signal can, though: at the
+      base, the guitar has vanished. When the DC is perfect and there's still no sound, trace the
+      signal from the input forward until it disappears; the part just before that point is the
+      culprit.
+
+  - part: COUT
+    fault: short
+    shows: { BOOST.1: 4.8 }
+    complaint: It still boosts, but the Boost knob crackles when I turn it, and my amp thumps when I switch on.
+    hint: Measure the Boost knob. What should the voltage be on a knob that only carries signal?
+    explain: >
+      The output capacitor had shorted, so the collector's resting voltage, almost 5 volts, now
+      sits on the Boost knob and goes on into your amp. A pot with DC across it crackles as the
+      wiper moves, and the amp's input jumps when the voltage arrives: the thump. Any DC where
+      only signal should be points at a coupling capacitor that's leaking or shorted.

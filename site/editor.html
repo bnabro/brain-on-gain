@@ -12,8 +12,8 @@
 <header>
   <p class="brand"><a href="course.html">Your Brain on Gain</a><span id="account" class="account"></span></p>
   <div class="lessonbar">
-    <p class="sub">Lesson 11: <b>Design your own pedal</b> · <a href="course.html">Course map</a></p>
-    <div class="files">
+    <p class="sub" id="where">Lesson 11: <b>Design your own pedal</b> · <a href="course.html">Course map</a></p>
+    <div class="files editonly">
       <label class="visually-hidden" for="name">Design name</label>
       <input id="name" class="name" maxlength="100" autocomplete="off" spellcheck="false">
       <button id="new">New</button>
@@ -29,10 +29,10 @@
     <div id="tools" class="tools" role="toolbar" aria-label="Tools">
       <span class="group" role="group" aria-label="Edit">
         <button data-tool="select" title="Select and move (Esc)">Select</button>
-        <button data-tool="wire" title="Draw a wire (W)">Wire</button>
+        <button data-tool="wire" title="Draw a wire (W)" class="editonly">Wire</button>
         <button data-tool="probe" title="Measure with the probe (P)">Probe</button>
       </span>
-      <span class="group" role="group" aria-label="Parts">
+      <span class="group editonly" role="group" aria-label="Parts">
         <button data-tool="resistor">Resistor</button>
         <button data-tool="capacitor">Capacitor</button>
         <button data-tool="pot">Knob</button>
@@ -40,14 +40,14 @@
         <button data-tool="transistor">Transistor</button>
         <button data-tool="opamp">Op amp</button>
       </span>
-      <span class="group" role="group" aria-label="Connections">
+      <span class="group editonly" role="group" aria-label="Connections">
         <button data-tool="input">Guitar in</button>
         <button data-tool="out">Out</button>
         <button data-tool="battery">Battery</button>
         <button data-tool="ground">Ground</button>
         <button data-tool="label">Label</button>
       </span>
-      <span class="group" role="group" aria-label="Change">
+      <span class="group editonly" role="group" aria-label="Change">
         <button id="rotate" title="Turn the selected part (R)">Turn</button>
         <button id="delete" title="Delete the selection (Delete)">Delete</button>
         <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
@@ -80,14 +80,15 @@
     </figure>
   </section>
   <section id="panel" aria-label="Details">
+    <div id="repair" class="box" hidden></div>
     <div id="inspector" class="box"></div>
     <div id="readout" class="box" hidden></div>
     <div id="knobs" class="box" hidden></div>
-    <div class="box">
+    <div class="box editonly">
       <h2>Check</h2>
       <ul id="problems" class="problems"></ul>
     </div>
-    <div class="box">
+    <div class="box editonly">
       <h2>Parts list</h2>
       <div id="bom"></div>
       <p><button id="csv">Download parts list (CSV)</button></p>
@@ -117,6 +118,7 @@
 <script src="schematic.js"></script>
 <script src="draw.js"></script>
 <script src="parts.js"></script>
+<script src="faults.js"></script>
 <script src="auth.js"></script>
 <script src="editor.js"></script>
 <script>Account.mount(document.getElementById("account"));</script>

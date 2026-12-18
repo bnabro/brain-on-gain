@@ -1,0 +1,83 @@
+"""Read a repair bench (circuits/<name>/repair.yaml), check it against its circuit, and turn it
+into JSON for the editor's repair mode.
+
+A repair bench is a list of faults in one circuit, each with what the customer says, a hint, and
+the explanation shown once it's fixed, plus the points a service manual would print voltages at.
+site/faults.js does the breaking; tests/test_repair.py makes sure every fault can be found by
+measuring and that what the text says about it is what the simulator shows."""
+import yaml
+
+from engine import circuit
+from engine.circuit import CIRCUITS, CircuitError, number
+
+FAULTS = {  # which kinds of part each fault can happen to (as in site/faults.js)
+    "open": {"resistor", "pot", "capacitor", "transistor", "diode"},
+    "short": {"capacitor", "diode", "transistor"},
+    "value": {"resistor", "capacitor", "pot"},
+    "low": {"battery"},
+}
+PINS = {"transistor": {"collector", "base", "emitter"}, "opamp": {"plus", "minus", "out"}}
+
+
+def names():
+    return sorted(p.parent.name for p in CIRCUITS.glob("*/repair.yaml"))
+
+
+def load(name):
+    bench = yaml.safe_load((CIRCUITS / name / "repair.yaml").read_text())
+    doc = circuit.load(name)
+    check(bench, doc)
+    return bench, doc
+
+
+def pin_ok(doc, ref):
+    pid, _, pin = ref.partition(".")
+    part = doc["parts"].get(pid)
+    if not part:
+        return False
+    pins = part["pins"]
+    return pin in pins if isinstance(pins, dict) else pin.isdigit() and int(pin) < len(pins)
+
+
+def check(bench, doc):
+    for key in ("title", "summary", "intro"):
+        if not str(bench.get(key, "")).strip():
+            raise CircuitError(f"the repair bench needs a {key}")
+    for ref in bench.get("reference") or []:
+        if not pin_ok(doc, ref.get("pin", "")) or not ref.get("name"):
+            raise CircuitError(f"reference {ref}: needs a pin in the circuit (like Q1.base) and a name")
+    faults = bench.get("faults") or []
+    if not faults:
+        raise CircuitError("the repair bench has no faults")
+    for i, f in enumerate(faults, 1):
+        where = f"fault {i} ({f.get('part')})"
+        part = doc["parts"].get(f.get("part"))
+        if not part:
+            raise CircuitError(f"{where}: no such part")
+        if part.get("stand_in") or part["kind"] == "input":
+            raise CircuitError(f"{where}: {f['part']} isn't in the pedal, so it can't be the fault")
+        if f.get("fault") not in FAULTS:
+            raise CircuitError(f"{where}: the fault must be one of {', '.join(FAULTS)}")
+        if part["kind"] not in FAULTS[f["fault"]]:
+            raise CircuitError(f"{where}: a {part['kind']} can't be '{f['fault']}'")
+        if f["fault"] in ("value", "low"):
+            if "value" not in f or not number(f["value"]) > 0:
+                raise CircuitError(f"{where}: says what value is there instead")
+        elif "value" in f:
+            raise CircuitError(f"{where}: only a wrong value or a low battery has a value")
+        for key in ("shows", "signal"):
+            for ref in f.get(key) or {}:
+                if not pin_ok(doc, ref):
+                    raise CircuitError(f"{where}: {key} {ref}: no such pin")
+        for key in ("complaint", "hint", "explain"):
+            if not str(f.get(key, "")).strip():
+                raise CircuitError(f"{where}: needs a {key}")
+
+
+def for_browser(name):
+    bench, _ = load(name)
+    fault = lambda f: {"part": f["part"], "fault": f["fault"], **{k: " ".join(str(f[k]).split()) for k in ("complaint", "hint", "explain")},
+                       **({"value": float(number(f["value"]))} if "value" in f else {})}
+    return {"name": name, "title": bench["title"], "summary": " ".join(bench["summary"].split()),
+            "intro": " ".join(bench["intro"].split()), "reference": bench.get("reference") or [],
+            "faults": [fault(f) for f in bench["faults"]]}
