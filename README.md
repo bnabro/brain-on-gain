@@ -16,12 +16,31 @@ pre-rendered comparison page is still there at `/quick.html`.
 | Folder | Holds |
 |---|---|
 | `circuits/` | One folder per circuit, with its lesson (`lesson.yaml`) if it has one. The course plan is `course.yaml`. New circuits are a `circuit.yaml` (see below). The original overdrive is still `stage.cir` and `lesson.json`, with models in `parts.lib` |
+| `api/` | The API behind `/api`: one Lambda function (`handler.py`), the database's tables (`migrations/`) and the tool that applies them (`migrate.py`) |
 | `engine/` | Reads circuit files, runs ngspice, matches loudness |
 | `samples/` | Dry guitar recordings and their credits |
 | `site/` | The circuit solver (`circuit.js`) and sound handling (`sound.js`) shared by every page. The front page is `index.html`, with a live tone knob (`splash.js`, solving `circuits/tone-knob`). Lessons run on `learn.html` (`learn.js`, with formulas in `lessonkit.js`); the map is `course.html`. The guided builder, `overdrive.html`: what it says (`lesson.js`), how its settings map onto the circuit file (`pedal.js`), and the interface (`app.js`, sound in `worker.js`). `tone.html` opens up the tone knob. `quick.html` is the original page |
 | `tests/` | The quality gate, and the reference sound it compares against |
 | `infra/` | Terraform: private S3 bucket, CloudFront, GitHub deploy role |
 | `dist/` | The finished site. Generated, never committed |
+
+## Accounts
+
+People sign in on Cognito's own pages (the authorization code flow with PKCE, so the site
+never sees a password). Their progress and saved designs go through `/api`, which CloudFront
+sends to API Gateway, which checks the sign-in token before the Lambda function runs.
+
+The database is the shared Aurora cluster from
+[aws-platform-lab](https://github.com/noahafenton/aws-platform-lab), which gives this app its
+own database and login. This app finds both by name, and talks to its database through the
+RDS Data API, so the function needs no network path to it.
+
+Terraform makes the function once. After that, each merge to main brings the tables up to
+date (`api/migrate.py`, one transaction per file in `api/migrations`), then ships the new code.
+
+Without `config.json` filled in (it's `{}` when you build locally) accounts don't appear,
+and everything else works as before. The API's tests start a real Postgres if one is
+installed (`brew install postgresql`); they're skipped otherwise.
 
 ## Run it locally
 

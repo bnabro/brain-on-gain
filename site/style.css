@@ -113,3 +113,9 @@ a.button.go{background:var(--hot);border-color:var(--hot);color:#33060d;font-wei
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 28px}
 .two .tag{margin:0}.two p{margin:0 0 10px}
 @media(max-width:860px){.demo{grid-template-columns:minmax(0,1fr)}.demo #player{position:static;background:none;padding:0}}
+/* accounts */
+.brand .account{float:right;font-size:15px;font-weight:500;margin-top:6px}
+.account .who{color:var(--soft);max-width:22ch;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+button.link{background:none;border:0;padding:0;color:var(--hot);text-decoration:underline;font:inherit;cursor:pointer}
+.splash .top nav .account{color:var(--soft)}
+main.single{display:block;max-width:640px;margin:40px auto}

@@ -48,6 +48,24 @@ data "aws_iam_policy_document" "deploy" {
     actions   = ["cloudfront:CreateInvalidation"]
     resources = [aws_cloudfront_distribution.site.arn]
   }
+
+  statement {
+    sid       = "ShipApiCode"
+    actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunction", "lambda:GetFunctionConfiguration"]
+    resources = [aws_lambda_function.api.arn]
+  }
+
+  statement {
+    sid       = "RunMigrations"
+    actions   = ["rds-data:ExecuteStatement", "rds-data:BeginTransaction", "rds-data:CommitTransaction", "rds-data:RollbackTransaction"]
+    resources = [data.aws_rds_cluster.database.arn]
+  }
+
+  statement {
+    sid       = "UseTheAppsLogin"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [data.aws_secretsmanager_secret.database.arn]
+  }
 }
 
 resource "aws_iam_role" "deploy" {

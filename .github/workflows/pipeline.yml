@@ -51,13 +51,42 @@ jobs:
       id-token: write
     concurrency: deploy
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: site
           path: dist
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
       - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: us-east-2
+
+      # Accounts and the API. Skipped until the variables from the Terraform outputs are set.
+      - name: Bring the database's tables up to date
+        if: vars.API_FUNCTION != ''
+        env:
+          CLUSTER_ARN: ${{ vars.DATABASE_CLUSTER_ARN }}
+          SECRET_ARN: ${{ vars.DATABASE_SECRET_ARN }}
+          DATABASE: ${{ vars.DATABASE_NAME }}
+        run: pip install boto3 && python api/migrate.py
+      - name: Ship the API's code
+        if: vars.API_FUNCTION != ''
+        env:
+          FUNCTION: ${{ vars.API_FUNCTION }}
+        run: |
+          (cd api && zip -qr ../api.zip . -x '__pycache__/*')
+          aws lambda update-function-code --function-name "$FUNCTION" --zip-file fileb://api.zip > /dev/null
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION"
+      - name: Tell the site where to sign in
+        if: vars.COGNITO_CLIENT_ID != ''
+        env:
+          DOMAIN: ${{ vars.COGNITO_DOMAIN }}
+          CLIENT: ${{ vars.COGNITO_CLIENT_ID }}
+        run: |
+          jq -n --arg d "$DOMAIN" --arg c "$CLIENT" '{cognitoDomain: $d, clientId: $c}' > dist/config.json
+
       - run: aws s3 sync dist "s3://${{ vars.SITE_BUCKET }}" --delete --cache-control "max-age=0, must-revalidate"
       - run: aws cloudfront create-invalidation --distribution-id "${{ vars.DISTRIBUTION_ID }}" --paths "/*"

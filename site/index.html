@@ -12,7 +12,7 @@
 <body class="splash">
 <header class="top">
   <p class="brand">Your Brain on Gain</p>
-  <nav aria-label="Site"><a href="course.html">The course</a><a href="overdrive.html">Build an overdrive</a></nav>
+  <nav aria-label="Site"><a href="course.html">The course</a><a href="overdrive.html">Build an overdrive</a><span id="account" class="account"></span></nav>
 </header>
 <main>
   <section class="hero">
@@ -81,5 +81,7 @@
 <script src="circuit.js"></script>
 <script src="lessonkit.js"></script>
 <script src="splash.js"></script>
+<script src="auth.js"></script>
+<script>Account.mount(document.getElementById("account"));</script>
 </body>
 </html>
