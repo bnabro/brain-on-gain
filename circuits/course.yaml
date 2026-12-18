@@ -20,8 +20,7 @@ lessons:
     kind: circuit
     href: index.html
     deeper: { title: Inside its tone knob, href: tone.html }
-  - title: "Harmonics: what clipping really adds"
-    summary: Seeing sound as a spectrum. Odd and even harmonics.
+  - lesson: harmonics
     kind: analysis
   - title: A RAT or Distortion+ style pedal
     summary: Hard clipping to ground, compared with soft clipping in feedback.

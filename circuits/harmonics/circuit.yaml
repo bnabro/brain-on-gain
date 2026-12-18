@@ -1,0 +1,66 @@
+title: A clipping lab
+about: >
+  A boosted guitar into a resistor and a set of diodes to ground: the simplest distortion there is.
+  Switches choose whether both halves of the wave clip the same, differently, or only one.
+
+parts:
+  IN:
+    kind: input
+    pins: [in, gnd]
+    name: Boosted guitar
+    why: >
+      Your guitar after a clean boost, so it's big enough to clip. The Drive control sets how big, from a
+      tenth of a volt to thirty volts at the peaks.
+
+  R1:
+    kind: resistor
+    value: 10k
+    pins: [in, a]
+    name: Series resistor
+    why: >
+      Limits the current into the diodes. Whatever voltage the diodes won't allow across them ends up across
+      this resistor instead.
+
+  D1:
+    kind: diode
+    model: 1N914
+    pins: [a, gnd]
+    name: Top diode
+    why: Opens when the signal rises past about half a volt, and flattens the top of the wave there.
+    group: top
+
+  RBOT:
+    kind: resistor
+    value: 1
+    pins: [a, k]
+    name: Bottom switch
+    why: >
+      A switch, drawn as a resistor: 1 ohm closed and a billion ohms open. Open, nothing clips the bottom of
+      the wave.
+    group: bottom
+
+  D3:
+    kind: diode
+    model: 1N914
+    pins: [m, k]
+    name: Extra bottom diode
+    why: A second diode in series with the bottom one, so the bottom flattens at about twice the voltage.
+    group: bottom
+
+  RS3:
+    kind: resistor
+    value: 1
+    pins: [m, k]
+    name: Extra diode switch
+    why: Another switch. Closed (1 ohm), it shorts out the extra diode, so both halves clip the same.
+    group: bottom
+
+  D2:
+    kind: diode
+    model: 1N914
+    pins: [gnd, m]
+    name: Bottom diode
+    why: Faces the other way from the top diode, so it flattens the bottom of the wave.
+    group: bottom
+
+output: a

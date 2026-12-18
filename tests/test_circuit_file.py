@@ -342,3 +342,37 @@ def test_buffer_sound_matches_ngspice():
     error = np.std(got[skip:] - want[skip:len(got)]) / np.std(want[skip:])
     print(f"peak {abs(want).max():.2f} V, error {error:.3%}")
     assert error < .02
+
+
+HARMONICS = circuit.load("harmonics")
+
+
+def spectrum_in_browser(doc, settings, tones, volts):
+    script = ("const K=require('./site/lessonkit.js');let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{const j=JSON.parse(t);"
+              "process.stdout.write(JSON.stringify(K.spectrum(j.doc,j.settings,j.tones,j.volts)))})")
+    job = {"doc": circuit.for_browser(doc), "settings": settings, "tones": tones, "volts": volts}
+    return json.loads(subprocess.run(["node", "-e", script], input=json.dumps(job), text=True, capture_output=True, check=True, cwd=ROOT).stdout)
+
+
+@pytest.mark.parametrize("name,settings", [("gentle", {"IN": 0.5}), ("hard", {"IN": 20}), ("one_side", {"IN": 20, "RBOT": 1e9}),
+                                           ("uneven", {"IN": 1, "RS3": 1e9})])
+def test_harmonics_match_ngspice(name, settings):
+    """The lesson's spectrum: a steady 200 Hz tone through the diodes, measured both ways."""
+    rate, f0, periods = 192000, 200, 8
+    P = rate // f0
+    t = np.arange(periods * P) / rate
+    WORK.mkdir(exist_ok=True)
+    table = WORK / f"harmonics_input_{name}.txt"
+    np.savetxt(table, np.c_[t, np.sin(2 * np.pi * f0 * t)], fmt="%.10g")
+    source = (f'AIN %vd([IN+ IN-]) fin\n.model fin filesource (file="{table}" amploffset=[0] amplscale=[{settings["IN"]}] '
+              "timeoffset=0 timescale=1 timerelative=false amplstep=false)")
+    spice_settings = {k: v for k, v in settings.items() if k != "IN"}
+    ts, v = run_text(circuit.netlist(HARMONICS, spice_settings, source), f"harmonics_{name}", f"tran {1 / rate:.9g} {t[-1]:.9g} 0 {1 / rate:.9g}", ["v(a)"])
+    y = np.interp(t, ts, v)[-4 * P:]
+    want = 2 * np.abs(np.fft.rfft(y - y.mean())[[4 * k for k in range(1, 11)]]) / len(y)
+    got = np.array(spectrum_in_browser(HARMONICS, settings, [f0], 1)["amps"][1:11])
+    print(name, " ".join(f"{20 * np.log10(g / got[0]):6.1f}" for g in got))
+    loud = want > want[0] * 1e-3   # every harmonic within 60 dB of the note
+    print("ngspice", " ".join(f"{20 * np.log10(w / want[0]):6.1f}" for w in want))
+    close = np.where(want > want[0] * 1e-2, 0.2, 1.5)  # 0.2 dB down to -40 dB, looser for the faint ones
+    assert np.all((np.abs(db(got) - db(want)) < close)[loud])

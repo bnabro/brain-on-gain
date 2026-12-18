@@ -56,6 +56,31 @@
     return { "+": a + b, "-": a - b, "*": a * b, "/": a / b, "^": Math.pow(a, b) }[tree.op];
   }
 
+  // ---- a steady tone through the circuit: the wave that comes out, and its harmonics ----
+  const TONE_RATE = 192000;
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  // tones: the notes going in, in whole Hz, each with a peak of `volts`. Returns the strength of every
+  // whole-number multiple of their common base pitch (amps[k] at k × base, in volts), the wave's
+  // highest and lowest points, and two cycles of the wave to draw.
+  function spectrum(doc, settings, tones, volts) {
+    const base = tones.reduce(gcd), P = TONE_RATE / base;
+    if (!Number.isInteger(P)) throw Error(`tones must divide ${TONE_RATE} Hz evenly`);
+    const settle = 4, keep = 4, N = (settle + keep) * P, x = new Float64Array(N);
+    for (let t = 0; t < N; t++) { let s = 0; for (const f of tones) s += Math.sin((2 * Math.PI * f * t) / TONE_RATE); x[t] = volts * s; }
+    const y = C.run(doc, settings, x, TONE_RATE, 1, null).out, from = settle * P;
+    let mean = 0, top = -Infinity, bottom = Infinity;
+    for (let t = from; t < N; t++) { mean += y[t]; top = Math.max(top, y[t]); bottom = Math.min(bottom, y[t]); }
+    mean /= keep * P;
+    const amps = [0];
+    for (let k = 1; k <= 40; k++) {
+      let re = 0, im = 0;
+      for (let t = 0; t < keep * P; t++) { const v = y[from + t] - mean, a = (2 * Math.PI * k * t) / P; re += v * Math.cos(a); im -= v * Math.sin(a); }
+      amps.push((2 * Math.hypot(re, im)) / (keep * P));
+    }
+    const wave = Array.from({ length: 241 }, (_, i) => y[N - 2 * P + Math.min(2 * P - 1, Math.round((i * 2 * P) / 240))]);
+    return { base, amps, top, bottom, mean, wave };
+  }
+
   // ---- the circuit, as a lesson sees it ----
   const SWEEP = Array.from({ length: 241 }, (_, i) => 30 * Math.pow(600, i / 240)); // 30 Hz to 18 kHz
   function env(doc, settings, compare, extra = {}) {
@@ -66,7 +91,13 @@
     const curve = {}, at = (set, f, node) => C.response(doc, set, [f], node)[0];
     let rest = null;
     const sweep = (set = settings) => (curve[JSON.stringify(set)] ??= C.response(doc, set, SWEEP));
-    const vars = { pi: Math.PI, ...extra };
+    const { tone, ...more } = extra, tones = tone == null ? null : [].concat(tone), spec = {};
+    const tonal = (which) => { // the steady tone's spectrum, in this setting or the comparison
+      if (!tones) throw Error("this step has no tone");
+      const set = which === "compare" ? compare : settings;
+      return (spec[JSON.stringify(set)] ??= spectrum(doc, set, tones, extra.input_volts ?? 1));
+    };
+    const vars = { pi: Math.PI, ...more };
     for (const id in doc.parts) if (doc.parts[id].kind !== "opamp" && doc.parts[id].kind !== "input" && doc.parts[id].kind !== "diode") vars[id] = value(id);
     for (const id in doc.parts) if (doc.parts[id].kind === "pot") vars[id + ".track"] = track(id);
     for (const id in doc.parts) if (doc.parts[id].kind === "input") vars[id] = settings?.[id] ?? 1;      // how hard the input pushes
@@ -94,6 +125,14 @@
         }
         return SWEEP[0];
       },
+      // the steady tone: harmonic(n) is the n-th harmonic of the first note as a fraction of that note;
+      // amp(n) the same in volts; top() the wave's highest point; level(f) any pitch as a fraction of the
+      // loudest; undertone() the lowest pitch present (within 40 dB of the loudest)
+      harmonic: (n, which) => { const s = tonal(which), f = tones[0] / s.base; return s.amps[n * f] / s.amps[f]; },
+      amp: (n, which) => { const s = tonal(which); return s.amps[(n * tones[0]) / s.base]; },
+      top: (which) => tonal(which).top - tonal(which).mean,
+      level: (f, which) => { const s = tonal(which); return s.amps[Math.round(f / s.base)] / Math.max(...s.amps); }, // a pitch against the loudest
+      undertone: (which) => { const s = tonal(which), big = Math.max(...s.amps); return s.amps.findIndex((a) => a >= big / 100) * s.base; },
       corner: () => { // where the treble has fallen 3 dB below the level at 100 Hz
         const g = sweep(), ref = at(settings, 100) / Math.SQRT2;
         for (let j = SWEEP.length - 1; j > 0; j--) if (g[j - 1] >= ref && SWEEP[j - 1] >= 100) {
@@ -142,6 +181,6 @@
     return v;
   }
 
-  const api = { parse, evaluate, env, calc, fill, FORMAT, readAnswer, SWEEP };
+  const api = { parse, evaluate, env, calc, fill, FORMAT, readAnswer, SWEEP, spectrum, TONE_RATE };
   if (typeof module !== "undefined") module.exports = api; else root.LessonKit = api;
 })(typeof self !== "undefined" ? self : this);
