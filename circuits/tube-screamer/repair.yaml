@@ -1,12 +1,15 @@
 # The repair bench for the Tube Screamer. Op amps sit at half the battery voltage, and so does
 # almost everything around them, so the DC meter says little here: these faults are found by
-# tracing the signal. Faults and readings work as in clean-boost/repair.yaml; `accept:` lists
-# other parts whose replacement also fixes it (U1 and U2 are two halves of one chip).
+# tracing the signal, and the last two by turning the power off and using the meter's resistance
+# and diode settings. Faults and readings work as in clean-boost/repair.yaml; `accept:` lists
+# other parts whose replacement also fixes it (U1 and U2 are two halves of one chip), and
+# `meter:` claims power-off readings ({ohms|diode: [red pin, black pin], reads: value or OL}).
 title: Fix the Tube Screamer
 noun: Tube Screamer
 summary: >
-  Op amp pedals sit at half the battery voltage nearly everywhere, so the meter shows little. Six
-  broken Tube Screamers: trace the signal through each stage to find where it goes wrong.
+  Op amp pedals sit at half the battery voltage nearly everywhere, so DC volts show little. Eight
+  broken Tube Screamers: trace the signal stage by stage, then turn the power off and use the
+  meter's resistance and diode settings for the faults signal tracing can't pin down.
 intro: >
   Probe a few points and you'll see 4.5 volts almost everywhere: the op amps and everything
   around them rest at half the battery. That makes the DC meter nearly useless for most faults,
@@ -102,6 +105,41 @@ faults:
       still there after the last part before the output jack?
     explain: >
       The output capacitor had broken open. The whole pedal is working, with a strong signal at
-      U2's output, but none gets through C7 to the jack. With six faults behind you, notice the
-      pattern: signal tracing from input to output finds every one of these, and it never needs
-      you to guess.
+      U2's output, but none gets through C7 to the jack. Notice the pattern: signal tracing from
+      input to output has found every fault so far, without guessing. The next two need more.
+
+  - part: D1
+    fault: short
+    signal: { U1.out: 1.0 }
+    meter:
+      - { diode: [D1.0, D1.1], reads: 0 }
+      - { diode: [D1.1, D1.0], reads: 0 }
+      - { ohms: [RG.0, RG.1], reads: 4.7k }
+    complaint: No drive at all. It's clean and quiet, and the Drive knob does nothing.
+    hint: >
+      U1 has no gain: its output signal is the same size as its input. RG, CG and the clipping
+      diodes all decide that gain, and signal tracing can't tell which. Turn the power off: diode
+      test across the diodes, and measure RG.
+    explain: >
+      D1 had shorted, tying U1's output straight to its − input, so the stage could only copy its
+      input: no gain, no drive. Signal tracing found the stage, but three different faults would
+      look the same there. The meter settles it: across the two clipping diodes, a working pair
+      reads about 0.58 V in the diode test, either way round, since one of the two always
+      conducts. This pair read 0.000 V both ways. RG read its 4.7 kΩ, so it wasn't RG.
+
+  - part: RF
+    fault: open
+    signal: { U1.out: 405 }
+    meter:
+      - { ohms: [RF.0, RF.1], reads: 541k }
+    complaint: Way too much distortion, even with the Drive knob all the way down.
+    hint: >
+      U1 has far too much gain, so its feedback path is broken somewhere. With the power off,
+      measure the resistors in it, and compare with a working one. In circuit, a working RF reads
+      a little under its 51 kΩ.
+    explain: >
+      RF had cracked open. RF and the Drive knob set how much of U1's output is fed back to keep its
+      gain down; with RF gone, the gain runs away and the knob has nothing to control. On the
+      meter, a working RF reads 47 kΩ in circuit, a little under its 51 kΩ because other parts sit
+      in parallel with it. This one read 541 kΩ. An open resistor in circuit rarely reads OL:
+      you're measuring everything else around it, so compare with what a working one reads.

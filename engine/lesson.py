@@ -125,6 +125,13 @@ def course():
                 item.setdefault("summary", lesson["summary"])
                 item["engineer_only"] = bool(lesson.get("engineer_only"))
                 item["href"] = f"learn.html?lesson={item['lesson']}"
+            elif item.get("practice"):  # meter practice, in the editor
+                from engine import practice
+                drill, _ = practice.load(item["practice"])
+                item.setdefault("title", drill["title"])
+                item.setdefault("summary", drill["summary"])
+                item["tasks"] = len(drill["tasks"])
+                item["href"] = f"editor.html?practice={item['practice']}"
             elif item.get("repair"):  # a repair bench, in the editor
                 bench, _ = repair.load(item["repair"])
                 item.setdefault("title", bench["title"])

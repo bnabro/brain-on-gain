@@ -355,3 +355,27 @@ def test_the_probe_goes_only_where_something_is_drawn(editor, site):
     editor.keyboard.press("Escape")
     editor.click("[data-unprobe='0']")
     assert len(readings(editor)) == 1
+
+
+def test_the_meter_measures_with_the_power_off(editor, site):
+    """Resistance and the diode test on the Tube Screamer: in-circuit, the way a tech would."""
+    from tests.test_practice import pin_points
+    editor.goto(site + "editor.html?open=tube-screamer", wait_until="domcontentloaded")
+    editor.wait_for_selector(".bom")
+    where = pin_points(editor, "tube-screamer")
+    editor.keyboard.press("m")
+    editor.click("[data-mode=ohms]")
+    assert "Power off" in editor.inner_text("#readout")
+    editor.evaluate("window.scrollTo(0, 0)")
+    at = sheet(editor)
+    editor.mouse.click(*at(*where["RF.0"]))
+    editor.mouse.click(*at(*where["RF.1"]))
+    assert editor.inner_text("#readout .display") == "47.2 kΩ"  # under its 51 kΩ: other parts sit in parallel
+    editor.click("[data-mode=diode]")
+    editor.evaluate("window.scrollTo(0, 0)")
+    editor.mouse.click(*at(*where["D1.0"]))
+    editor.mouse.click(*at(*where["D1.1"]))
+    assert editor.inner_text("#readout .display") == "0.575 V"
+    editor.click("[data-swap]")
+    assert editor.inner_text("#readout .display") == "0.575 V"  # two diodes back to back: one conducts either way
+    assert editor.locator("#sheet .lead").count() == 2

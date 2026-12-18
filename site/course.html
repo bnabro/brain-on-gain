@@ -45,6 +45,11 @@
       const tick = r.done ? `<span class="tick on">✓ All ${l.faults} fixed</span>` : fixed ? `<span class="tick">${fixed} of ${l.faults} fixed</span>` : "";
       return { done: !!r.done, started: fixed > 0, ticks: tick };
     }
+    if (l.practice) {
+      const r = p.lessons["practice:" + l.practice] || {}, did = Object.keys(r.answered || {}).length;
+      const tick = r.done ? `<span class="tick on">✓ All ${l.tasks} measured</span>` : did ? `<span class="tick">${did} of ${l.tasks} measured</span>` : "";
+      return { done: !!r.done, started: did > 0, ticks: tick };
+    }
     if (!l.lesson) return { done: false, started: false, ticks: "" };
     const done = p.lessons[l.lesson] || {}, depths = l.engineer_only ? ["engineer"] : ["player", "engineer"];
     const ticks = depths.map((d) => `<span class="tick${done[d] ? " on" : ""}" title="${d === "player" ? "Player" : "Engineer"} depth ${done[d] ? "done" : "not done yet"}">${done[d] ? "✓" : ""} ${d === "player" ? "Player" : "Engineer"}</span>`).join("");
@@ -63,7 +68,7 @@
     const p = P.read(), depth = p.depth;
     for (const d of ["player", "engineer"]) $("depth-" + d).setAttribute("aria-pressed", depth === d);
     $("path").innerHTML = plan.modules.map((m) => {
-      const built = m.lessons.filter((l) => l.lesson || l.repair), done = built.filter((l) => status(l, p).done).length;
+      const built = m.lessons.filter((l) => l.lesson || l.repair || l.practice), done = built.filter((l) => status(l, p).done).length;
       const how = built.length ? `${done} of ${built.length} done` : "Coming soon";
       return `<section class="module" aria-labelledby="module-${m.number}">
         <div class="modhead"><p class="kind">Module ${m.number} · ${how}</p><h2 id="module-${m.number}">${m.title}</h2><p>${m.summary}</p></div>

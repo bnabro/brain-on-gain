@@ -70,6 +70,11 @@ def check(bench, doc):
         for other in f.get("accept") or []:  # another part whose replacement fixes it too: the other half of a dual chip
             if other not in doc["parts"]:
                 raise CircuitError(f"{where}: accept {other}: no such part")
+        for m in f.get("meter") or []:  # power-off readings: { ohms|diode|continuity: [red, black], reads: value or OL }
+            mode = next((k for k in ("ohms", "diode", "continuity") if k in m), None)
+            leads = m.get(mode) if mode else None
+            if not mode or not isinstance(leads, list) or len(leads) != 2 or not all(pin_ok(doc, x) for x in leads) or "reads" not in m:
+                raise CircuitError(f"{where}: meter {m}: needs ohms, diode or continuity across two pins, and what it reads")
         for key in ("shows", "signal"):
             for ref in f.get(key) or {}:
                 if not pin_ok(doc, ref):

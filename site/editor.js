@@ -7,7 +7,7 @@
        drawing: { size, wires, grounds, labels, dots, text, boxes, parts: { R1: { from, to } } } }
    The drawing is the same format the lessons use, so any course circuit opens here unchanged. */
 {
-const $ = (id) => document.getElementById(id), F = self.Faults, C = self.Circuit, S = self.Sound, D = self.Draw, P = self.Parts, X = self.Schematic, A = self.Account;
+const $ = (id) => document.getElementById(id), F = self.Faults, M = self.Meter, C = self.Circuit, S = self.Sound, D = self.Draw, P = self.Parts, X = self.Schematic, A = self.Account;
 const GRID = 10, DRAFT = "brainongain.editor", Y = "#ffe14d", RED = "#ff7a6e", L = "#fff", SOFT = "#ffd9d6";
 const FREQS = Array.from({ length: 120 }, (_, i) => 30 * Math.pow(16000 / 30, i / 119));
 const esc = D.esc;
@@ -30,7 +30,8 @@ let model = { parts: {}, doc: null, problems: [], marks: [], readings: [] }; // 
 let tool = "select", turns = 0, selected = null, ghost = null, wiring = null, drag = null, pointer = null, labelText = "+9 V";
 let undos = [], redos = [];
 let bench = null, hearGood = false; // repair mode: { data, index, tries, fixed, hint }, and whether we're hearing a working one
-let probes = [], listenAt = null; // where the probe has touched (drawing points), and which reading we're listening at
+let probes = [], listenAt = null;
+let meterMode = "volts", leads = []; // the meter's setting, and where its two leads are (red first) for the power-off settings // where the probe has touched (drawing points), and which reading we're listening at
 
 // ---------- designs ----------
 function blank() {
@@ -164,7 +165,7 @@ function analyse() {
   }
   for (const [pid, p] of Object.entries(parts)) { const why = P.problem(cat, pid, p); if (why) say(why); }
   if (r.output && !problems.length) {
-    const good = { parts: r.parts, output: r.output, diodes: {}, transistors: {} }, fault = bench && !bench.fixed ? bench.data.faults[bench.index] : null;
+    const good = { parts: r.parts, output: r.output, diodes: {}, transistors: {} }, fault = bench?.kind === "repair" && !bench.fixed ? bench.data.faults[bench.index] : null;
     const doc = fault ? { ...good, parts: F.apply(good.parts, fault) } : good; // on the repair bench, one part is secretly broken
     try {
       if (bench) { model.good = good; model.goodOp = C.operating(good, {}); }
@@ -179,6 +180,44 @@ function analyse() {
   }
   model.bom = P.bom(cat, parts);
   model.readings = probes.map(read);
+  model.lead = null;
+  if (meterMode !== "volts" && leads.length === 2 && model.doc) {
+    const [red, black] = leads.map((p) => model.nodeAt(p));
+    model.lead = red && black ? M[meterMode](model.doc, {}, red, black) : null;
+  }
+  if (bench?.kind === "practice" && !bench.done && taskMet(bench.data.tasks[bench.index])) { // the leads are where the task asked
+    const t = bench.data.tasks[bench.index], id = "practice:" + bench.name;
+    bench.done = true;
+    bench.reading = t.mode === "volts" ? volts(model.readings.find((r) => r.node === pinNode(t.at)).volts) : M.show(t.mode, model.lead);
+    self.Progress.answered(id, String(bench.index));
+    if (doneBefore(id).size === bench.data.tasks.length) self.Progress.finished(id, "done");
+  }
+}
+
+// ---------- meter practice: each task is one measurement, done when the leads are in place ----------
+function pinNode(ref) { // "Q1.base" -> the circuit's point there
+  const [pid, pin] = ref.split("."), pins = model.good?.parts[pid]?.pins;
+  return pins ? (Array.isArray(pins) ? pins[+pin] : pins[pin]) : null;
+}
+function taskMet(t) {
+  if (!model.doc) return false;
+  if (t.mode === "volts") return meterMode === "volts" && model.readings.some((r) => r.node === pinNode(t.at));
+  if (meterMode !== t.mode || leads.length !== 2) return false;
+  const [a, b] = leads.map((p) => model.nodeAt(p)), [x, y] = t.across.map(pinNode);
+  return (a === x && b === y) || (t.mode !== "diode" && a === y && b === x); // the diode test cares which way round
+}
+const doneBefore = (id) => new Set(Object.keys(self.Progress.read().lessons[id]?.answered || {}));
+function practicePanel(el) {
+  const d = bench.data, t = d.tasks[bench.index], n = d.tasks.length, did = doneBefore("practice:" + bench.name).size;
+  let h = `<h2>${esc(d.title)} <span class="kind">Task ${bench.index + 1} of ${n}${did ? ` · ${did} done` : ""}</span></h2>`;
+  if (bench.index === 0 && !bench.done) h += `<p>${esc(d.intro)}</p>`;
+  h += `<p class="ticket">${esc(t.ask)}</p>`;
+  if (bench.done) {
+    h += `<div class="verdict good" role="status"><p><b>✓ You read ${esc(bench.reading)}.</b></p><p>${esc(t.explain)}</p></div>`;
+    h += bench.index + 1 < n ? `<p><button class="go" data-nexttask="1">Next measurement</button></p>`
+      : `<p><b>All ${n} measured.</b> That's every setting on the meter, and when to use each. Next, put it to work: <a href="editor.html?repair=${encodeURIComponent(bench.name)}">fix a broken one</a>, or go <a href="course.html">back to the course map</a>.</p>`;
+  } else h += `<p class="small">Setting: <b>${MODES[t.mode].name}</b>${MODES[t.mode].on ? ", power on" : ", power off"}.</p>`;
+  el.innerHTML = h;
 }
 
 // ---------- the probe: a multimeter with its black lead on ground ----------
@@ -204,9 +243,22 @@ function touching(net) { // what's on the point the probe touches, as a tech wou
   const label = net === "gnd" ? "Ground" : net.startsWith("net@") ? null : `“${net}”`;
   return [label, ...words].filter(Boolean).join(", ") || "A wire that doesn't reach any part";
 }
-const volts = (v) => (Math.abs(v) < 0.0005 ? "0.00 V" : Math.abs(v) < 0.1 ? `${Math.round(v * 1000)} mV` : `${v.toFixed(2)} V`); // a meter shows microvolts as nothing
+const volts = (v) => M.show("volts", v);
+const MODES = { // the meter's settings: what each shows, and whether the power is on
+  volts: { name: "DC volts", on: true },
+  ohms: { name: "Resistance", on: false },
+  continuity: { name: "Continuity", on: false },
+  diode: { name: "Diode", on: false },
+};
 const times = (g) => (g < 0.005 ? "none" : `×${g >= 10 ? Math.round(g) : g.toPrecision(2)}`);
 function probeClick(raw) {
+  if (meterMode !== "volts") { // two leads: red, then black, then start again
+    const p = snapWire(raw);
+    if (!connects(p)) { status("Put the lead on a wire, a pin or a label."); return; }
+    leads = leads.length === 2 ? [p] : [...leads, p];
+    status(leads.length === 1 ? "Red lead placed. Now the black lead." : "");
+    return refresh();
+  }
   const p = snapWire(raw), i = probes.findIndex((q) => same(q, p));
   if (i >= 0) { probes.splice(i, 1); if (listenAt === i) listenAt = null; else if (listenAt > i) listenAt--; }
   else if (!connects(p)) { status("Touch the probe to a wire, a pin or a label."); return; }
@@ -217,6 +269,7 @@ function benchPanel() {
   const el = $("repair");
   if (!bench) { el.hidden = true; return; }
   el.hidden = false;
+  if (bench.kind === "practice") return practicePanel(el);
   const d = bench.data, f = d.faults[bench.index], n = d.faults.length;
   const ref = d.reference.map((r) => {
     const [pid, pin] = r.pin.split("."), pins = model.good?.parts[pid]?.pins, node = pins ? (Array.isArray(pins) ? pins[+pin] : pins[pin]) : null;
@@ -232,7 +285,7 @@ function benchPanel() {
     h += bench.index + 1 < n ? `<p><button class="go" data-next="1">Next ${esc(d.noun)}</button></p>` : `<p><b>All ${n} fixed.</b> That's the core of every repair: check the power, check the bias against a working one, then follow the signal. <a href="course.html">Back to the course map</a></p>`;
   } else {
     if (bench.index === 0) h += `<p>${esc(d.intro)}</p>`;
-    h += `<p class="small">Use <b>Probe</b> to measure and Listen to trace the signal, then pick the part you think failed and replace it.</p>`;
+    h += `<p class="small">Use the <b>Meter</b>: DC volts with the power on, resistance and diode test with it off, and Listen to trace the signal. Then pick the part you think failed and replace it.</p>`;
     if (bench.verdict) h += `<div class="verdict" role="status"><p>${esc(bench.verdict)}</p></div>`;
     if (bench.hint) h += `<p class="hint"><b>Hint:</b> ${esc(f.hint)}</p>`;
     else h += `<p><button class="link" data-hint="1">I'm stuck: give me a hint</button></p>`;
@@ -267,7 +320,7 @@ async function openRepair(name) {
   } catch { return status("The repair bench couldn't load. Check your connection and reload the page."); }
   await self.Progress.sync().catch(() => false); // signed in: pick up what you fixed on another device
   const before = fixedBefore(name), next = data.faults.findIndex((_, i) => !before.has(String(i)));
-  bench = { name, data, index: next < 0 ? 0 : next, tries: 0, fixed: false, hint: false, verdict: null };
+  bench = { kind: "repair", name, data, index: next < 0 ? 0 : next, tries: 0, fixed: false, hint: false, verdict: null };
   document.body.classList.add("repairing");
   courseLine(course.find((l) => l.repair === name), data.title);
   const welcome = !before.size ? "" : next < 0 ? `You've fixed all ${data.faults.length} before. Here they are again.` : `Welcome back: you've fixed ${before.size} of ${data.faults.length}. Picking up at ${data.noun} ${next + 1}.`;
@@ -275,22 +328,49 @@ async function openRepair(name) {
   load(fromLesson(lesson), null, welcome);
   setTool("probe");
 }
+async function openPractice(name) {
+  let lesson, data;
+  try {
+    [lesson, data] = await Promise.all([`lessons/${encodeURIComponent(name)}.json`, `lessons/practice-${encodeURIComponent(name)}.json`].map(async (u) => { const r = await fetch(u); if (!r.ok) throw Error(r.status); return r.json(); }));
+  } catch { return status("The practice couldn't load. Check your connection and reload the page."); }
+  await self.Progress.sync().catch(() => false);
+  const id = "practice:" + name, before = doneBefore(id), next = data.tasks.findIndex((_, i) => !before.has(String(i)));
+  bench = { kind: "practice", name, data, index: next < 0 ? 0 : next, done: false, reading: null };
+  document.body.classList.add("repairing");
+  courseLine(course.find((l) => l.practice === name), data.title);
+  document.title = `${data.title} · Your Brain on Gain`;
+  const welcome = !before.size ? "" : next < 0 ? `You've done all ${data.tasks.length} before. Here they are again.` : `Welcome back: picking up at task ${next + 1}.`;
+  load(fromLesson(lesson), null, welcome);
+  setTool("probe");
+}
 function readout() {
   const el = $("readout"), rows = model.readings;
-  el.hidden = !rows.length && tool !== "probe";
+  el.hidden = !rows.length && !leads.length && tool !== "probe";
   if (el.hidden) return;
-  let h = `<h2>Probe</h2><p class="small">Volts are what a multimeter reads with its black lead on ground and no note playing. Signal is how much bigger the guitar's signal is at that point, for a quiet note at 1 kHz.</p>`;
-  if (!rows.length) { el.innerHTML = h + `<p>Touch the probe to any wire, pin or label.</p>`; return; }
-  h += `<table class="readings"><thead><tr><th scope="col">Probe</th><th scope="col">Volts</th><th scope="col">Signal</th><th scope="col">Touching</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>`;
-  rows.forEach((r, i) => {
-    const ok = r.volts !== undefined;
-    h += `<tr><td><b>${r.letter}</b></td><td>${ok ? volts(r.volts) : "–"}</td><td>${ok ? times(r.gain) : "–"}</td><td>${esc(r.touching)}</td>
-      <td class="acts"><button data-listen="${i}" aria-pressed="${listenAt === i}"${ok && r.node !== "gnd" ? "" : " disabled"}>Listen</button><button class="link" data-unprobe="${i}">Remove</button></td></tr>`;
-  });
-  h += `</tbody></table>`;
+  let h = `<h2>Meter</h2><span class="group modes" role="group" aria-label="Meter setting">${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" aria-pressed="${k === meterMode}">${m.name}</button>`).join("")}</span>`;
+  if (meterMode === "volts") {
+    h += `<p class="small">Power on, black lead on ground, no note playing. Signal is how much bigger the guitar's signal is at that point, for a quiet note at 1 kHz.</p>`;
+    if (!rows.length) { el.innerHTML = h + `<p>Touch the red lead to any wire, pin or label.</p>`; return; }
+    h += `<table class="readings"><thead><tr><th scope="col">Probe</th><th scope="col">Volts</th><th scope="col">Signal</th><th scope="col">Touching</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>`;
+    rows.forEach((r, i) => {
+      const ok = r.volts !== undefined;
+      h += `<tr><td><b>${r.letter}</b></td><td>${ok ? volts(r.volts) : "–"}</td><td>${ok ? times(r.gain) : "–"}</td><td>${esc(r.touching)}</td>
+        <td class="acts"><button data-listen="${i}" aria-pressed="${listenAt === i}"${ok && r.node !== "gnd" ? "" : " disabled"}>Listen</button><button class="link" data-unprobe="${i}">Remove</button></td></tr>`;
+    });
+    h += `</tbody></table>`;
+  } else {
+    const what = { ohms: "the resistance between the leads: everything connected between them, not just the part you're touching", continuity: "whether the leads are joined: it beeps below 50 Ω", diode: "the voltage it takes to push a little current from the red lead to the black: about 0.5 to 0.7 V across a working silicon junction, 0 across a short, OL if nothing conducts" }[meterMode];
+    h += `<p class="small"><b>Power off:</b> the battery's out and the guitar's unplugged. This shows ${what}.</p>`;
+    const touching = (p) => (p ? esc(touchingAt(p)) : "–");
+    const shown = leads.length === 2 && model.doc ? M.show(meterMode, model.lead) : "–";
+    h += `<p class="display" aria-live="polite">${shown}</p>
+      <dl class="leads"><dt class="red">Red</dt><dd>${touching(leads[0])}</dd><dt class="black">Black</dt><dd>${touching(leads[1])}</dd></dl>
+      <p class="row"><button data-swap="1"${leads.length === 2 ? "" : " disabled"}>Swap the leads</button><button class="link" data-clearleads="1"${leads.length ? "" : " disabled"}>Take the leads off</button></p>`;
+  }
   if (!model.doc) h += `<p class="small">No readings until the problems under Check are fixed.</p>`;
   el.innerHTML = h;
 }
+const touchingAt = (p) => touching(model.netAt(p));
 
 // ---------- the sheet ----------
 const sheet = $("sheet");
@@ -328,7 +408,13 @@ function draw() {
   }
   if (tool === "wire" && pointer) { const p = snapWire(pointer); s += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="${Y}" pointer-events="none"/>`; }
   // the probe's readings
-  model.readings.forEach((r, i) => {
+  if (meterMode !== "volts") leads.forEach(([x, y], i) => {
+    const red = i === 0, tag = red && leads.length === 2 ? M.show(meterMode, model.lead) : red ? "red" : "black", w = tag.length * 8.4 + 14;
+    s += `<g class="lead" pointer-events="none"><circle cx="${x}" cy="${y}" r="7" fill="${red ? RED : "#111"}" stroke="${L}" stroke-width="2"/>` +
+      `<text x="${x}" y="${y + 4.5}" fill="${L}" font-size="12" font-weight="800" text-anchor="middle">${red ? "+" : "−"}</text>` +
+      (red && leads.length === 2 ? `<rect x="${x + 12}" y="${y - 38}" width="${w}" height="23" rx="5" fill="${Y}"/><text x="${x + 19}" y="${y - 21}" fill="#3a0a0a" font-size="14" font-weight="700">${tag}</text>` : "") + `</g>`;
+  });
+  if (meterMode === "volts") model.readings.forEach((r, i) => {
     const [x, y] = r.at, tag = `${r.letter} ${r.volts !== undefined ? volts(r.volts) : "–"}`, w = tag.length * 8.4 + 14;
     s += `<g class="probe" pointer-events="none"><path d="M${x} ${y}L${x + 12} ${y - 16}" stroke="${RED}" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="5" fill="${RED}"/>` +
       `<rect x="${x + 10}" y="${y - 38}" width="${w}" height="23" rx="5" fill="${listenAt === i ? L : Y}"/><text x="${x + 17}" y="${y - 21}" fill="#3a0a0a" font-size="14" font-weight="700">${tag}</text></g>`;
@@ -341,8 +427,9 @@ function draw() {
   $("hint").innerHTML = hint();
 }
 function hint() {
-  if (tool === "probe") return "Touch the probe to any wire, pin or label to read it. Touch a reading again to take the probe off.";
-  if (bench) return "Pick a part to read what it does or to replace it. Switch to Probe (P) to measure.";
+  if (tool === "probe" && meterMode !== "volts") return "Put the red lead on a wire, pin or label, then the black lead. Click again to move them.";
+  if (tool === "probe") return "Touch the red lead to any wire, pin or label to read its voltage. Touch a reading again to take the lead off.";
+  if (bench) return "Pick a part to read what it does or to replace it. Switch to Meter (M) to measure.";
   if (tool === "wire") return wiring ? "Click to turn a corner. Click a pin or another wire to finish, or press Esc." : "Click a pin or a wire end to start a wire. Wires that cross don't connect; a wire that ends on another one does.";
   if (KINDS[tool]) return `Click to place a ${KINDS[tool].name.toLowerCase()}. Press R to turn it first.`;
   if (tool === "ground") return "Click on a wire end or pin to connect it to ground.";
@@ -450,7 +537,7 @@ function keepDraft(extra = {}) { if (bench) return; try { localStorage.setItem(D
 function readDraft() { try { return JSON.parse(localStorage.getItem(DRAFT)); } catch { return null; } }
 function load(d, id = null, msg = "") {
   if (location.search && !bench) window.history.replaceState(null, "", location.pathname); // a reload brings back this draft, not the link it came from
-  design = d; savedId = id; dirty = false; probes = []; listenAt = null; model.readings = []; undos = []; redos = []; selected = null; wiring = null; ghost = null; setTool("select");
+  design = d; savedId = id; dirty = false; probes = []; listenAt = null; leads = []; model.readings = []; undos = []; redos = []; selected = null; wiring = null; ghost = null; setTool("select");
   $("name").value = design.name;
   $("level").value = String(design.input_volts);
   refresh(); keepDraft(); status(msg);
@@ -475,13 +562,13 @@ function inspector() {
     let h = `<h2>${esc(pid)} <span class="kind">${esc(KIND_NAMES[p.kind])}</span></h2>${p.why ? `<p>${esc(p.why)}</p>` : ""}`;
     if (v) h += `<p class="small">The drawing says ${esc(v)}. That's what should be there; your meter says what's really going on.</p>`;
     h += p.kind === "input" || p.stand_in ? `<p class="small">Not part of the pedal, so it can't be the fault.</p>`
-      : bench.fixed ? "" : `<p><button class="go" data-replace="${esc(pid)}">Replace ${esc(pid)}</button></p>`;
+      : bench.fixed || bench.kind === "practice" ? "" : `<p><button class="go" data-replace="${esc(pid)}">Replace ${esc(pid)}</button></p>`;
     el.innerHTML = h;
     return;
   }
   if (!selected) {
     el.innerHTML = `<h2>${esc(design.name)}</h2><p>Every part here is one you can buy, in the values it's made in. Select a part to change it; its wires follow when you drag it.</p>
-      <p class="small">Shortcuts: W wire, P probe, R turn, Delete, Esc to stop, Ctrl+Z undo. Arrow keys move a selected part.</p>`;
+      <p class="small">Shortcuts: W wire, M meter, R turn, Delete, Esc to stop, Ctrl+Z undo. Arrow keys move a selected part.</p>`;
     return;
   }
   if (selected.type === "wire") { el.innerHTML = `<h2>A wire</h2><p>Joins everything along it. Where three or more things meet, the editor puts a dot.</p><p><button data-act="delete">Delete this wire</button></p>`; return; }
@@ -794,6 +881,10 @@ document.addEventListener("click", (e) => {
   else if (t.dataset.problem) { const at = model.problems[+t.dataset.problem].at; flash(at); }
   else if (t.dataset.unprobe) { const i = +t.dataset.unprobe; probes.splice(i, 1); listenAt = listenAt === i ? null : listenAt > i ? listenAt - 1 : listenAt; refresh(); }
   else if (t.dataset.listen) { const i = t.dataset.listen === "out" ? null : +t.dataset.listen; listenAt = listenAt === i ? null : i; refresh(); drawPlayer(); if (!on) play(); }
+  else if (t.dataset.mode) { meterMode = t.dataset.mode; leads = []; if (tool !== "probe") setTool("probe"); refresh(); }
+  else if (t.dataset.swap) { leads = [leads[1], leads[0]]; refresh(); }
+  else if (t.dataset.clearleads) { leads = []; refresh(); }
+  else if (t.dataset.nexttask) { Object.assign(bench, { index: bench.index + 1, done: false, reading: null }); refresh(); }
   else if (t.dataset.replace) replace(t.dataset.replace);
   else if (t.dataset.hint) { bench.hint = true; refresh(); }
   else if (t.dataset.next) { Object.assign(bench, { index: bench.index + 1, tries: 0, fixed: false, hint: false, verdict: null }); hearGood = false; refresh(); }
@@ -859,7 +950,7 @@ document.addEventListener("keydown", (e) => {
   if (e.target.closest("input,select,textarea,dialog")) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (bench) { // only the probe and looking on the repair bench
-    if (k === "p" && !mod) setTool("probe");
+    if ((k === "p" || k === "m") && !mod) setTool("probe");
     if (k === "escape") { setTool("select"); selected = null; refresh(); }
     return;
   }
@@ -868,7 +959,7 @@ document.addEventListener("keydown", (e) => {
   if (mod) return;
   if (k === "escape") { if (wiring) { wiring = null; return draw(); } setTool("select"); selected = null; return refresh(); }
   if (k === "w") return setTool("wire");
-  if (k === "p") return setTool("probe");
+  if (k === "p" || k === "m") return setTool("probe");
   if (k === "r") return rotate();
   if (k === "delete" || k === "backspace") { e.preventDefault(); return remove(); }
   const arrows = { arrowleft: [-GRID, 0], arrowright: [GRID, 0], arrowup: [0, -GRID], arrowdown: [0, GRID] };
@@ -962,6 +1053,7 @@ async function save() {
   setTool("select"); drawPlayer();
   const resume = draft?.saveAfterSignIn && A.signedIn(); // back from signing in to save: finish saving
   if (q.get("repair")) return openRepair(q.get("repair"));
+  if (q.get("practice")) return openPractice(q.get("practice"));
   if (!resume && q.get("open")) return openLesson(q.get("open"), true);
   if (!resume && q.get("design") && A.signedIn()) return openSaved(q.get("design"));
   if (draft?.design) {
