@@ -119,3 +119,34 @@ a.button.go{background:var(--hot);border-color:var(--hot);color:#33060d;font-wei
 button.link{background:none;border:0;padding:0;color:var(--hot);text-decoration:underline;font:inherit;cursor:pointer}
 .splash .top nav .account{color:var(--soft)}
 main.single{display:block;max-width:640px;margin:40px auto}
+/* the editor */
+.editing header,.editing main,.editing footer{max-width:1600px}
+.editing main.editor{grid-template-columns:minmax(0,2.1fr) minmax(300px,1fr)}
+.files{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.name{font:inherit;font-weight:700;min-height:44px;padding:6px 10px;border-radius:6px;border:2px solid var(--line);background:var(--deep);color:inherit;width:24ch}
+.status{min-height:1.55em;margin:-6px 0 8px;color:var(--soft)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.tools button{padding:4px 10px;font-size:15px}
+.sheetwrap{padding:6px}
+#sheet{touch-action:none;user-select:none;-webkit-user-select:none}
+#sheet:not([data-tool=select]){cursor:crosshair}
+#sheet[data-tool=select] .part{cursor:grab}
+#sheet .hit{cursor:pointer}
+#player select,.field input,.field select{font:inherit;min-height:44px;padding:6px 10px;border-radius:6px;border:2px solid var(--line);background:var(--bg);color:inherit}
+.field{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:8px;align-items:center;margin:8px 0}
+.field input,.field select{width:100%}
+.stepper{display:flex;gap:4px}.stepper select{flex:1}.stepper button{padding:4px 12px}
+#panel h2 .kind{font-size:15px;color:var(--soft);font-weight:500;margin-left:6px}
+#panel .box>h2:first-child{margin-top:0}
+.problems{margin:0;padding-left:20px}.problems li{margin:6px 0}.problems .ok{list-style:none;margin-left:-20px;color:var(--hot)}
+.bom{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:10px}
+.bom th,.bom td{text-align:left;padding:6px;border-bottom:1px solid var(--line);vertical-align:top}.bom th{color:var(--soft);font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+dialog{background:var(--deep);color:var(--ink);border:2px solid var(--line);border-radius:10px;max-width:680px;width:calc(100% - 32px);padding:18px 22px}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 6px}dialog h3{margin:18px 0 4px;font-size:17px}dialog p{margin:0 0 8px}
+.closer{float:right}.closer button{min-height:40px;padding:2px 12px}
+.choices{display:flex;flex-wrap:wrap;gap:8px}.choices button{text-align:left}
+.mine{list-style:none;padding:0;margin:0}.mine li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:6px 0}
+.flash{animation:flash 1.6s ease-out forwards}@keyframes flash{from{stroke-width:8}to{opacity:0}}
+@media(max-width:860px){.editing main.editor{grid-template-columns:minmax(0,1fr)}.name{width:100%}.tools .group{display:contents}.tools .group button{border-radius:6px;margin:0}}

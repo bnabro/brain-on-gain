@@ -6,7 +6,7 @@ from functools import lru_cache
 
 import yaml
 
-from engine.circuit import CIRCUITS, CircuitError, number
+from engine.circuit import CIRCUITS, CircuitError, models, number, opamp_parts
 
 SEMICONDUCTORS = ("diode", "transistor", "opamp")
 LIMIT = 1e-6  # values match when they agree to a millionth
@@ -160,13 +160,21 @@ def bom(doc):
     return sorted(out, key=lambda r: (order.index(r["kind"]), r["refs"][0]))
 
 
+def simulation(kind, model):
+    """How the browser's solver models a part: the same numbers circuit.for_browser gives it."""
+    m = models()[kind][str(model)]
+    if kind == "opamp":
+        return {"name": str(model), **opamp_parts(m)}
+    return {"name": str(model), **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
+
+
 def for_browser():
-    """Everything the editor needs to offer only real parts."""
+    """Everything the editor needs to offer only real parts, and to simulate the ones it places."""
     c = load()
     return {
         "resistor": {"values": values("resistor"), "description": c["resistor"]["description"]},
         "capacitor": {t: {"values": values("capacitor", t), "description": e["description"], "note": e.get("note", "")} for t, e in c["capacitor"].items()},
         "pot": {"values": values("pot"), "tapers": c["pot"]["tapers"], "description": c["pot"]["description"]},
         "battery": {"values": values("battery"), "description": c["battery"]["description"]},
-        **{k: {name: {**e, "model": str(e["model"])} for name, e in c[k].items()} for k in SEMICONDUCTORS},
+        **{k: {name: {**e, "model": str(e["model"]), "simulation": simulation(k, e["model"])} for name, e in c[k].items()} for k in SEMICONDUCTORS},
     }

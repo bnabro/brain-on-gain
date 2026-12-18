@@ -19,7 +19,7 @@ pre-rendered comparison page is still there at `/quick.html`.
 | `api/` | The API behind `/api`: one Lambda function (`handler.py`), the database's tables (`migrations/`) and the tool that applies them (`migrate.py`) |
 | `engine/` | Reads circuit files, runs ngspice, matches loudness |
 | `samples/` | Dry guitar recordings and their credits |
-| `site/` | The circuit solver (`circuit.js`) and sound handling (`sound.js`) shared by every page. The front page is `index.html`, with a live tone knob (`splash.js`, solving `circuits/tone-knob`). Lessons run on `learn.html` (`learn.js`, with formulas in `lessonkit.js`); the map is `course.html`. The guided builder, `overdrive.html`: what it says (`lesson.js`), how its settings map onto the circuit file (`pedal.js`), and the interface (`app.js`, sound in `worker.js`). `tone.html` opens up the tone knob. `quick.html` is the original page |
+| `site/` | The circuit solver (`circuit.js`) and sound handling (`sound.js`) shared by every page. The front page is `index.html`, with a live tone knob (`splash.js`, solving `circuits/tone-knob`). Lessons run on `learn.html` (`learn.js`, with formulas in `lessonkit.js`); the map is `course.html`. The guided builder, `overdrive.html`: what it says (`lesson.js`), how its settings map onto the circuit file (`pedal.js`), and the interface (`app.js`, sound in `worker.js`). `tone.html` opens up the tone knob. The circuit editor is `editor.html` (`editor.js`, sound in `editor-worker.js`). Shared by lessons and the editor: drawing a schematic (`draw.js`), what a drawing connects (`schematic.js`), and the parts catalog and parts lists (`parts.js`). `quick.html` is the original page |
 | `tests/` | The quality gate, and the reference sound it compares against |
 | `infra/` | Terraform: private S3 bucket, CloudFront, GitHub deploy role |
 | `dist/` | The finished site. Generated, never committed |
@@ -29,11 +29,24 @@ pre-rendered comparison page is still there at `/quick.html`.
 `circuits/catalog.yaml` lists what you can actually buy: resistors in E24 values, ceramic, film
 and electrolytic capacitors in their usual series, stock pot values with A, B and C tapers, and
 diodes, transistors and op amps by part number, each tied to a simulation model. The editor
-will offer only these, and `engine/catalog.py` turns a circuit into a parts list.
+offers only these, and `engine/catalog.py` turns a circuit into a parts list (`site/parts.js` does
+the same on the page, and a test holds the two to the same answer for every lesson).
 
 A test checks every course circuit against the catalog. Parts that aren't really parts (the
 pickup, cables, the amp's input, switches modelled as 1 Ω or 1 GΩ) say what they stand for
 with `stand_in:`, and are left off parts lists.
+
+## The editor
+
+`editor.html` is lesson 11. You draw a schematic from catalog parts, and the drawing is the
+circuit: `site/schematic.js` works out what connects to what (wires join at their ends and at
+T's, crossing wires don't, labels with the same text are one point), and the same solver as the
+lessons plays it. It flags what a careful drafter would fix, places the junction dots itself, and
+gives the parts list as a table and a CSV file.
+
+Every course circuit opens in it from its lesson ("Open in the editor"), drawn exactly as there.
+A design is plain JSON in the same drawing format the lessons use; it saves to your account
+(`/api/designs`), to a file, or as a draft in the browser.
 
 ## Accounts
 

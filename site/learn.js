@@ -144,31 +144,6 @@ function update() { // after any change to the circuit or the step
 const ln = (d, c = L, w = 2.5, x = "") => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${x}/>`;
 const tx = (x, y, s, c = L, a = "middle", z = 14) => `<text x="${x}" y="${y}" fill="${c}" text-anchor="${a}" font-size="${z}">${s}</text>`;
 const F = K.FORMAT;
-function symbol(kind, a, b, c) { // a part drawn between points a and b
-  const [x1, y1] = a, [x2, y2] = b, len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len, nx = -uy, ny = ux;
-  const pt = (t, s = 0) => `${(x1 + ux * t + nx * s).toFixed(1)} ${(y1 + uy * t + ny * s).toFixed(1)}`;
-  const mid = len / 2;
-  if (kind === "resistor" || kind === "pot") {
-    const body = kind === "pot" ? len : Math.min(60, len * 0.8), s0 = mid - body / 2, seg = body / 6;
-    let d = `M${pt(0)}L${pt(s0)}L${pt(s0 + seg / 2, -10)}`;
-    for (let i = 1; i < 6; i++) d += `L${pt(s0 + seg / 2 + seg * i, i % 2 ? 10 : -10)}`;
-    return ln(d + `L${pt(s0 + body)}L${pt(len)}`, c);
-  }
-  if (kind === "capacitor") return ln(`M${pt(0)}L${pt(mid - 5)}M${pt(len)}L${pt(mid + 5)}`, c) + ln(`M${pt(mid - 5, -16)}L${pt(mid - 5, 16)}M${pt(mid + 5, -16)}L${pt(mid + 5, 16)}`, c, 3);
-  if (kind === "inductor") {
-    const body = Math.min(64, len * 0.85), s0 = mid - body / 2, r = body / 8;
-    let d = `M${pt(0)}L${pt(s0)}`;
-    for (let i = 0; i < 4; i++) d += `A${r} ${r} 0 0 ${ux + uy > 0 ? 1 : 0} ${pt(s0 + 2 * r * (i + 1))}`;
-    return ln(d + `L${pt(len)}`, c);
-  }
-  if (kind === "input" || kind === "source" || kind === "battery") {
-    const r = 20;
-    return ln(`M${pt(0)}L${pt(mid - r)}M${pt(mid + r)}L${pt(len)}`, c) + `<circle cx="${pt(mid).split(" ")[0]}" cy="${pt(mid).split(" ")[1]}" r="${r}" fill="none" stroke="${c}" stroke-width="2.5"/>` +
-      (kind === "input" ? ln(`M${pt(mid, -11)}C${pt(mid - 12, -5)} ${pt(mid - 12, 5)} ${pt(mid, 0)}S${pt(mid + 12, 5)} ${pt(mid, 11)}`, c, 2) : tx(+pt(mid).split(" ")[0], +pt(mid).split(" ")[1] + 5, "+", c));
-  }
-  if (kind === "diode") return ln(`M${pt(0)}L${pt(len)}`, c) + `<path d="M${pt(mid - 9, -11)}L${pt(mid - 9, 11)}L${pt(mid + 9)}Z" fill="${c}"/>` + ln(`M${pt(mid + 9, -12)}L${pt(mid + 9, 12)}`, c, 3);
-  return ln(`M${pt(0)}L${pt(len)}`, c);
-}
 function valueText(pid) {
   const p = doc.parts[pid], v = values[pid];
   if (p.kind === "pot") return `${F.ohms(values[pid + ".track"])}, on ${F.knob(v)}`;
@@ -179,61 +154,9 @@ function valueText(pid) {
   return "";
 }
 function drawCircuit() {
-  const d = lesson.drawing, hot = new Set(current().parts || []), col = (pid) => (hot.has(pid) ? Y : L);
-  const [W, H] = d.size;
+  const d = lesson.drawing, [W, H] = d.size;
   $("circuit").setAttribute("viewBox", `0 0 ${W} ${H}`);
-  let s = "";
-  for (const [x1, y1, x2, y2, label] of d.boxes || []) s += `<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" rx="10" fill="none" stroke="#ffffff33" stroke-dasharray="5 5"/>` + tx(x1 + 8, y1 - 6, label, SOFT, "start", 12);
-  for (const w of d.wires || []) { let p = `M${w[0]} ${w[1]}`; for (let i = 2; i < w.length; i += 2) p += `L${w[i]} ${w[i + 1]}`; s += ln(p); }
-  for (const [x, y] of d.dots || []) s += `<circle cx="${x}" cy="${y}" r="4" fill="${L}"/>`;
-  for (const [x, y] of d.grounds || []) s += ln(`M${x} ${y}v6M${x - 14} ${y + 6}h28M${x - 9} ${y + 12}h18M${x - 4} ${y + 18}h8`);
-  for (const [x, y, t, a] of d.text || []) s += tx(x, y, t, SOFT, a || "start", 13);
-  // Net labels: text that connects. Every label with the same text is the same point in the circuit.
-  for (const [x, y, t, a = "start"] of d.labels || []) {
-    const [lx, ly, anchor] = { start: [x + 7, y + 5, "start"], end: [x - 7, y + 5, "end"], above: [x, y - 9, "middle"], below: [x, y + 19, "middle"] }[a];
-    s += `<circle cx="${x}" cy="${y}" r="2.5" fill="${SOFT}"/>` + tx(lx, ly, t, SOFT, anchor, 13);
-  }
-  for (const [pid, g] of Object.entries(d.parts)) {
-    const p = doc.parts[pid], c = col(pid);
-    if (p.kind === "transistor") { // centre at g.at: base to the left, collector up, emitter down
-      const [x, y] = g.at, pnp = p.model.type === "pnp", arrow = pnp ? `M${x + 2} ${y + 13}l3 -12l7 9z` : `M${x + 20} ${y + 50}l-10 -3l5 -8z`;
-      let body = `<circle cx="${x + 4}" cy="${y}" r="27" fill="none" stroke="${c}" stroke-width="2"/>` +
-        ln(`M${x - 30} ${y}H${x - 8}M${x - 8} ${y - 16}V${y + 16}`, c, 3) +
-        ln(`M${x - 8} ${y - 8}L${x + 20} ${y - 30}V${y - 50}M${x - 8} ${y + 8}L${x + 20} ${y + 30}V${y + 50}`, c) + `<path d="${arrow}" fill="${c}"/>`;
-      const [dx, dy, anchor] = g.label || [38, 0, "start"];
-      body += tx(x + dx, y + dy - 4, g.short ?? "", c, anchor, 14) + tx(x + dx, y + dy + 13, valueText(pid), c, anchor, 13);
-      s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${p.name}">${body}</g>`;
-      continue;
-    }
-    if (p.kind === "opamp") { // centre at g.at: minus input upper left, plus lower left, output right (flip: true swaps the inputs)
-      const [x, y] = g.at, up = g.flip ? "+" : "−", down = g.flip ? "−" : "+";
-      let body = `<path d="M${x - 35} ${y - 40}V${y + 40}L${x + 40} ${y}Z" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>` +
-        ln(`M${x - 50} ${y - 20}H${x - 35}M${x - 50} ${y + 20}H${x - 35}M${x + 40} ${y}H${x + 55}`, c) +
-        tx(x - 25, y - 14, up, c, "middle", 18) + tx(x - 25, y + 27, down, c, "middle", 18);
-      const [dx, dy, anchor] = g.label || [0, -52, "middle"];
-      body += tx(x + dx, y + dy, g.short ?? "", c, anchor, 14);
-      s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${p.name}">${body}</g>`;
-      continue;
-    }
-    const [a, b] = [g.from, g.to];
-    let body = symbol(p.kind, a, b, c);
-    if (p.kind === "pot" && g.wiper) { // the wiper sits where the knob has put it along the track
-      const share = C.taper(p.taper, values[pid]), wx = a[0] + (b[0] - a[0]) * share, wy = a[1] + (b[1] - a[1]) * share;
-      const vertical = a[0] === b[0], sgn = g.wiper.side === "right" || g.wiper.side === "down" ? 1 : -1;
-      const tail = vertical ? [wx + 26 * sgn, wy] : [wx, wy + 26 * sgn], tip = vertical ? [wx + 7 * sgn, wy] : [wx, wy + 7 * sgn];
-      const out = vertical ? [g.wiper.reach, wy] : [wx, g.wiper.reach];
-      let path = `M${tail[0]} ${tail[1]}L${out[0]} ${out[1]}`;
-      for (const [x, y] of g.wiper.then || []) path += `L${x} ${y}`;
-      const head = vertical ? `M${tip[0]} ${tip[1]}l${8 * sgn} -6v12z` : `M${tip[0]} ${tip[1]}l-6 ${8 * sgn}h12z`;
-      body += ln(`M${tail[0]} ${tail[1]}L${tip[0]} ${tip[1]}`, c, 3) + `<path d="${head}" fill="${c}"/>` + ln(path);
-    }
-    const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2, vertical = a[0] === b[0];
-    const [dx, dy, anchor] = g.label || (vertical ? [20, 0, "start"] : [0, -30, "middle"]);
-    const name = g.short ?? "", val = valueText(pid);
-    body += tx(cx + dx, cy + dy - (name && val ? 4 : -5), name, c, anchor, 14) + (val ? tx(cx + dx, cy + dy + (name ? 13 : 5), val, c, anchor, 13) : "");
-    s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${p.name}">${body}</g>`;
-  }
-  $("circuit").innerHTML = s;
+  $("circuit").innerHTML = self.Draw.circuit(d, doc.parts, { values, hot: new Set(current().parts || []), valueText });
 }
 function drawSpectrum() { // the wave a steady tone comes out as, and its harmonics
   const vol = lesson.input_volts ?? 1, t = tones(), mine = K.spectrum(doc, values, t, vol), other = compareSettings();
@@ -427,7 +350,7 @@ fetch(`lessons/${encodeURIComponent(id)}.json`).then((r) => { if (!r.ok) throw E
     document.querySelector(".lessonbar .depth").outerHTML = `<span class="tag">An Engineer lesson</span>`;
   }
   document.title = `${lesson.title} · Your Brain on Gain`;
-  $("lessontitle").innerHTML = `Lesson ${lesson.number}: <b>${lesson.title}</b> · <a href="course.html">Course map</a>`;
+  $("lessontitle").innerHTML = `Lesson ${lesson.number}: <b>${lesson.title}</b> · <a href="course.html">Course map</a> · <a href="editor.html?open=${encodeURIComponent(id)}">Open in the editor</a>`;
   worker.postMessage({ doc });
   if (lesson.tone != null) riff = "tone:" + [].concat(lesson.tone).join(","); // tone lessons start on the tone
   setDepth(depth);

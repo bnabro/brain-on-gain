@@ -254,13 +254,13 @@ def for_browser(doc):
     diodes = {name: {k: (float(v) if not isinstance(v, str) else v) for k, v in m.items()} for name, m in library["diode"].items()}
     parts = {}
     for pid, p in doc["parts"].items():
-        q = {k: p[k] for k in ("kind", "pins", "name", "why", "knob", "group", "taper") if k in p}
+        q = {k: p[k] for k in ("kind", "pins", "name", "why", "knob", "group", "taper", "stand_in", "part", "type") if k in p}
         if "value" in p:
             q["value"] = number(p["value"])
         if p["kind"] == "pot":
             q["position"] = float(p.get("position", 0.5))
         if p["kind"] == "opamp":
-            q["model"] = opamp_parts(lib[str(p["model"])])
+            q["model"] = {"name": str(p["model"]), **opamp_parts(lib[str(p["model"])])}
         if p["kind"] == "diode":
             q["model"] = {"name": str(p["model"]), **diodes[str(p["model"])]}
         if p["kind"] == "transistor":

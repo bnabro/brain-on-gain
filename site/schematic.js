@@ -41,7 +41,7 @@
   }
 
   // drawing: a lesson's `drawing:`; parts: the circuit's parts (kind, pins).
-  // Returns { net: { "R1.0" | "U1.out": netName }, problems: [string] }.
+  // Returns { net: { "R1.0" | "U1.out": netName }, problems: [string], junctions: [[x, y]] }.
   function connect(drawing, parts) {
     const parent = new Map(), find = (k) => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
     const add = (k) => { if (!parent.has(k)) parent.set(k, k); return k; };
@@ -102,20 +102,21 @@
       if (n >= 3 && !dots.has(k)) problems.push(`at ${k}: ${n} things join here, so it needs a dot`);
     }
     for (const k of dots) if ((degree.get(k) || 0) < 3) problems.push(`at ${k}: a dot, but fewer than three things join there`);
+    const junctions = [...degree].filter(([, n]) => n >= 3).map(([k]) => k.split(",").map(Number)); // where the dots belong
 
     // Name each net after its label if it has one, else after a point on it.
     const names = new Map();
     for (const k of parent.keys()) if (k.startsWith("label:")) names.set(find(k), k.slice(6));
     const net = {};
     for (const [ref, k] of Object.entries(pinAt)) net[ref] = names.get(find(k)) || `net@${find(k)}`;
-    return { net, problems };
+    return { net, problems, junctions };
   }
 
   // A circuit made from the drawing alone: each part keeps its kind, value and model, and its pins
   // take whatever the drawing connects them to. This is how the editor turns a drawing into
   // something the solver can run. Net names become the circuit's point names.
   function circuitFrom(drawing, parts, output = "Out") {
-    const { net, problems } = connect(drawing, parts), names = new Map();
+    const { net, problems, junctions } = connect(drawing, parts), names = new Map();
     const point = (n) => {
       if (n === "gnd") return "gnd";
       if (!names.has(n)) {
@@ -132,7 +133,7 @@
       out[pid] = { ...p, pins };
     }
     const found = Object.keys(net).find((ref) => net[ref] === output);
-    return { parts: out, output: found ? point(output) : null, problems };
+    return { parts: out, output: found ? point(output) : null, problems, junctions, net };
   }
 
   const api = { connect, circuitFrom, pinPoints, key };
