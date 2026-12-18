@@ -312,3 +312,33 @@ def test_fuzz_sound_matches_ngspice(name, settings):
     error = np.std(got[skip:] - want[skip:len(got)]) / np.std(want[skip:])
     print(name, f"peak {abs(want).max():.2f} V, error {error:.3%}")
     assert error < .03
+
+
+BUFFERS = circuit.load("buffers")
+BUFFERED = {"RBY": 1e9, "RSI": 1, "RSO": 1}
+
+
+@pytest.mark.parametrize("settings", [{}, {"LOAD": 10e3, "CABLE2": 2e-9}, BUFFERED, {**BUFFERED, "LOAD": 10e3, "CABLE2": 2e-9}])
+def test_buffer_curve_matches_ngspice(settings):
+    """Switches of 1 ohm and 1 GΩ next to a transistor: both ways round, light and heavy loads."""
+    f, v = run_text(circuit.netlist(BUFFERS, settings), f"buffers_ac_{len(settings)}_{settings.get('LOAD', 0)}", "ac dec 20 20 16k", ["v(far)"])
+    got = browser({"doc": circuit.for_browser(BUFFERS), "settings": settings, "freqs": list(f.real)})["gain"]
+    assert np.max(abs(db(got) - db(abs(v)))) < .05
+
+
+def test_buffer_sound_matches_ngspice():
+    settings = {**BUFFERED, "LOAD": 10e3}
+    x = dry("lead")[: int(.4 * RATE)] * .3
+    WORK.mkdir(exist_ok=True)
+    up, step = resample_poly(x, OVER, 1), 1 / (RATE * OVER)
+    table = WORK / "buffers_input.txt"
+    np.savetxt(table, np.c_[np.arange(len(up)) * step, up], fmt="%.8g")
+    source = (f'AIN %vd([IN+ IN-]) fin\n.model fin filesource (file="{table}" amploffset=[0] amplscale=[1] '
+              "timeoffset=0 timescale=1 timerelative=false amplstep=false)")
+    t, v = run_text(circuit.netlist(BUFFERS, settings, source), "buffers_sound", f"tran {step:.9g} {len(x) / RATE:.9g} 0 {step:.9g}", ["v(far)"])
+    want = resample_poly(np.interp(np.arange(len(up)) * step, t, v), 1, OVER)
+    got = np.array(browser({"doc": circuit.for_browser(BUFFERS), "settings": settings, "input": list(map(float, x))})["out"])
+    skip = int(.05 * RATE)
+    error = np.std(got[skip:] - want[skip:len(got)]) / np.std(want[skip:])
+    print(f"peak {abs(want).max():.2f} V, error {error:.3%}")
+    assert error < .02

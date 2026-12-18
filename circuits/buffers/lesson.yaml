@@ -1,0 +1,237 @@
+# Lesson 6, an Engineer lesson.
+# The switch parts (RBY, RSI, RSO) are 1 ohm when closed and 1 GΩ when open.
+# Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
+
+id: buffers
+engineer_only: true
+number: 6
+title: Impedance and buffers
+summary: Why fuzz is picky about what comes before it, why big pedalboards sound dull, and what a buffer fixes.
+listen: dry
+input_volts: 0.3
+
+controls:
+  LOAD: { label: Next input, min: 5k, max: 2M, log: true, show: ohms, low: Heavier load, high: Lighter load }
+  CABLE2: { label: Cable after, min: 90p, max: 3n, log: true, show: ft, scale: 33333333333, low: Short, high: Long }
+  BUFFER:
+    label: Switching
+    choices:
+      - [True bypass, { RBY: 1, RSI: 1G, RSO: 1G }]
+      - [Buffered, { RBY: 1G, RSI: 1, RSO: 1 }]
+
+curve: { min: -30, max: 20 }
+
+steps:
+  - id: divider
+    nav: Divider
+    title: Every connection is a divider
+    parts: [PUR, LOAD]
+    controls: [LOAD]
+    set: { RBY: 1, RSI: 1G, RSO: 1G, LOAD: 10k, CABLE2: 300p }
+    compare: { labels: [Your setting, Into an amp], settings: { LOAD: 1M } }
+    lead: >
+      Anything that puts out a signal has an <b>output impedance</b>: resistance it can't get rid of, in series
+      with its output. Anything that takes a signal in has an <b>input impedance</b>: resistance from its input
+      to ground. Connect the two and you've built a voltage divider.
+    now: >
+      With the pickup straight into a {LOAD|ohms} input, low notes arrive at {ratio(100)|pct} of their strength,
+      or {gain(100)|db}.
+    try: Turn the next input down towards a fuzz's 10k, then up towards an amp's 1M, and listen to the level.
+    engineer:
+      - title: The rule of ten
+        text: >
+          A divider loses almost nothing when the input impedance is much bigger than the output impedance. Designers
+          aim for at least ten times bigger, which costs under 1 dB. An amp's 1 MΩ against a pickup's few thousand
+          ohms is comfortably there. A vintage fuzz's 10k isn't.
+    predict:
+      ask: >
+        At low pitches the pickup's output impedance is mostly its {PUR|ohms} of wire. Into a {LOAD|ohms} input,
+        what fraction of the voltage arrives?
+      answer: LOAD / (PUR + LOAD)
+      unit: pct
+      check: ratio(100)
+      agree: 0.03
+      explain: >
+        {LOAD|ohms} ÷ ({PUR|ohms} + {LOAD|ohms}) is {answer|pct}. The simulator says {check|pct}; the small difference
+        is the coil, which already opposes current a little at 100 Hz.
+
+  - id: treble
+    nav: Treble
+    title: The coil makes it worse in the treble
+    parts: [PUL, LOAD]
+    controls: [LOAD]
+    set: { RBY: 1, RSI: 1G, RSO: 1G, LOAD: 10k, CABLE2: 300p }
+    compare: { labels: [Your setting, Into an amp], settings: { LOAD: 1M } }
+    lead: >
+      A pickup's output impedance isn't fixed. Its coil opposes current more and more as pitch rises, so a heavy load
+      doesn't just turn the guitar down. It turns the treble down more.
+    now: Into {LOAD|ohms}, the treble starts falling away at {corner()|hz}.
+    try: Compare against the amp. The heavy load sounds quieter and duller, with the sparkle peak gone.
+    engineer:
+      - title: A coil and a resistor are a filter too
+        text: >
+          A coil's reactance is 2π × f × L, rising with pitch. In series with a resistance R to ground, it makes a
+          treble cut with its corner where the two are equal: f = R ÷ (2π × L). Here R is the wire plus the load. This
+          is the same first-order filter as lesson 4, with a coil in place of the capacitor.
+    predict:
+      ask: >
+        The coil is {PUL|henries}. With {PUR|ohms} of wire and a {LOAD|ohms} input in series with it, where's the
+        treble corner?
+      answer: (PUR + LOAD) / (2 * pi * PUL)
+      unit: hz
+      check: corner()
+      agree: 0.08
+      explain: >
+        The formula gives {answer|hz} and the simulator {check|hz}. The cable's capacitance pulls it a little; with a
+        heavy load like this, the pickup can't ring.
+
+  - id: board
+    nav: Big board
+    title: Twenty true-bypass pedals
+    parts: [CABLE2]
+    controls: [CABLE2]
+    set: { RBY: 1, RSI: 1G, RSO: 1G, LOAD: 1M, CABLE2: 2n }
+    compare: { labels: [Your setting, A short run], settings: { CABLE2: 300p } }
+    lead: >
+      True bypass means a switched pedal is just wire. But every pedal's wiring, every patch cable and the long run to
+      the amp all add capacitance, and with true bypass the pickup drives all of it.
+    now: The sparkle peak sits at {peak()|hz}, with {CABLE1 * 33333333333|ft} of guitar cable plus {CABLE2 * 33333333333|ft} after it.
+    try: Lengthen the cable after and hear the peak slide down into a dull honk.
+    engineer:
+      - title: It's lesson 2 again
+        text: >
+          The pickup's coil rings with every bit of capacitance it can see. True bypass hides nothing, so a big
+          board looks to the pickup like one very long cable.
+    predict:
+      ask: >
+        The pickup's coil is {PUL|henries} and it sees {PUC|farads} of its own, {CABLE1|farads} of guitar cable, and
+        {CABLE2|farads} after the switch. Where's the peak?
+      answer: 1 / (2 * pi * sqrt(PUL * (PUC + CABLE1 + CABLE2)))
+      unit: hz
+      check: peak()
+      agree: 0.05
+      explain: All three capacitances simply add, giving {answer|hz}. The simulated peak is at {check|hz}.
+
+  - id: buffer
+    nav: Buffer
+    title: A buffer hides the load
+    parts: [Q1, R1, R2, RE]
+    controls: [BUFFER]
+    set: { RBY: 1G, RSI: 1, RSO: 1, LOAD: 1M, CABLE2: 2n }
+    compare: { labels: [Your setting, True bypass], settings: { RBY: 1, RSI: 1G, RSO: 1G } }
+    lead: >
+      A <b>buffer</b> has a very high input impedance and a very low output impedance. The pickup only has to drive
+      the buffer, and the buffer drives everything after it with ease.
+    now: The sparkle peak is back up at {peak()|hz}, even with {CABLE2 * 33333333333|ft} of cable after the buffer.
+    try: Switch between buffered and true bypass with the long cable still in place.
+    engineer:
+      - title: The emitter follower
+        text: >
+          The emitter follows the base, about 0.6 V below it, so the gain is just under one. But the transistor
+          multiplies current by its gain, about {Q1.bf|n}, so a load on the emitter looks about {Q1.bf|n} times bigger
+          from the base. Its input impedance is set mostly by the bias resistors, R1 in parallel with R2, or
+          {par(R1, R2)|ohms}. Its output impedance is tiny: a few ohms from the transistor itself.
+      - title: Why put one first
+        text: >
+          Many players put one buffer at the start of a board, or use a pedal that has one, and leave the rest true
+          bypass. The pickup then sees one short cable, and everything after the buffer is driven from a low impedance.
+    predict:
+      ask: >
+        With the buffer in, the coil only sees its own {PUC|farads} and the {CABLE1|farads} guitar cable. Where should
+        the peak be now?
+      answer: 1 / (2 * pi * sqrt(PUL * (PUC + CABLE1)))
+      unit: hz
+      check: peak()
+      agree: 0.05
+      explain: The cable after the buffer has dropped out of the sum, giving {answer|hz}. The simulated peak is at {check|hz}.
+
+  - id: fuzz
+    nav: Fuzz
+    title: Why fuzz is picky
+    parts: [LOAD, Q1]
+    controls: [BUFFER, LOAD]
+    set: { RBY: 1G, RSI: 1, RSO: 1, LOAD: 10k, CABLE2: 300p }
+    compare: { labels: [Your setting, True bypass], settings: { RBY: 1, RSI: 1G, RSO: 1G } }
+    lead: >
+      A vintage-style fuzz has a low input impedance, around 10k. Straight from a pickup, that's a heavy load. After a
+      buffer, it's nothing.
+    now: Through the buffer, a {LOAD|ohms} input gets {ratio(300)|pct} of the guitar at 300 Hz.
+    try: >
+      Switch to true bypass and back. The buffered sound is brighter and louder, which sounds like better news than
+      it is for a fuzz.
+    engineer:
+      - title: Voiced around the pickup
+        text: >
+          Old fuzz circuits were tuned with a guitar plugged straight in. The pickup's impedance, falling and rising
+          with pitch and with the volume knob, is part of their sound: rolling the guitar's volume back cleans them up
+          because the load and the pickup interact. Put a buffer before one and that interaction is gone, and it often
+          sounds harsh and won't clean up. That's why fuzz usually goes first on a board, before any buffer.
+      - title: How much the follower gives up
+        text: >
+          A transistor's emitter has a small internal resistance, r<sub>e</sub> ≈ 26 mV ÷ the emitter current. With
+          the load in parallel with RE after it, the follower is another divider: gain = R ÷ (R + r<sub>e</sub>).
+    predict:
+      ask: >
+        The emitter rests at {dc("e")|volts}, so {dc("e") / RE * 1000|n} mA flows through RE. With r<sub>e</sub> = 26 mV
+        ÷ that current, and RE in parallel with the {LOAD|ohms} input as R, what's the follower's gain?
+      answer: par(RE, LOAD) / (par(RE, LOAD) + 0.026 * RE / dc("e"))
+      unit: pct
+      check: ratio(300)
+      agree: 0.04
+      explain: >
+        {answer|pct}, so nearly all of it. The simulator gives {check|pct} at 300 Hz, low enough that the pickup's
+        own rise towards its peak doesn't count. Higher up, that rise makes the buffered guitar come out slightly
+        more than 100%.
+
+  - id: design
+    nav: Design
+    title: Plan a board
+    free: true
+    controls: [BUFFER, CABLE2, LOAD]
+    compare: { labels: [Your board, Short cable into an amp], settings: { RBY: 1, RSI: 1G, RSO: 1G, CABLE2: 300p, LOAD: 1M } }
+    lead: >
+      Try your own rig: how much cable, what it ends up in, and whether there's a buffer up front.
+    now: The sparkle peak is at {peak()|hz}, and low notes arrive at {ratio(100)|pct}.
+    try: Find the longest cable run that still sounds bright without a buffer. Then switch the buffer in.
+
+drawing:
+  size: [1000, 330]
+  boxes:
+    - [20, 90, 262, 250, Pickup]
+    - [366, 64, 764, 300, Buffer]
+    - [815, 110, 996, 280, Next pedal]
+  wires:
+    - [50, 200, 50, 140, 70, 140]
+    - [140, 140, 150, 140]
+    - [200, 140, 375, 140]
+    - [350, 140, 350, 46, 560, 46]
+    - [620, 46, 800, 46, 800, 210]
+    - [425, 140, 435, 140]
+    - [470, 140, 550, 140]
+    - [500, 88, 500, 80, 690, 80, 690, 95]
+    - [600, 90, 600, 80]
+    - [600, 190, 600, 210, 630, 210]
+    - [665, 210, 690, 210]
+    - [740, 210, 800, 210]
+    - [800, 140, 930, 140, 930, 160]
+  dots: [[225, 140], [290, 140], [350, 140], [500, 140], [600, 80], [600, 210], [800, 140], [850, 140]]
+  grounds: [[50, 260], [225, 220], [290, 220], [500, 210], [690, 150], [600, 280], [850, 220], [930, 240]]
+  text: [[512, 74, "+9 V", start]]
+  parts:
+    IN: { from: [50, 200], to: [50, 260], short: Strings, label: [24, 0, start] }
+    PUL: { from: [70, 140], to: [140, 140], short: Coil }
+    PUR: { from: [150, 140], to: [200, 140], short: Wire }
+    PUC: { from: [225, 140], to: [225, 220], label: [-18, 0, end] }
+    CABLE1: { from: [290, 140], to: [290, 220], short: Cable, label: [18, 0, start] }
+    RBY: { from: [560, 46], to: [620, 46], short: Bypass }
+    RSI: { from: [375, 140], to: [425, 140], short: In }
+    CB: { from: [435, 140], to: [470, 140], short: CB }
+    R1: { from: [500, 88], to: [500, 140], short: R1, label: [14, 0, start] }
+    R2: { from: [500, 140], to: [500, 210], short: R2, label: [14, 0, start] }
+    BAT: { from: [690, 95], to: [690, 150], short: 9 V, label: [26, 0, start] }
+    Q1: { at: [580, 140], short: Q1 }
+    RE: { from: [600, 210], to: [600, 280], short: RE, label: [-14, 0, end] }
+    CO: { from: [630, 210], to: [665, 210], short: CO }
+    RSO: { from: [690, 210], to: [740, 210], short: Out }
+    CABLE2: { from: [850, 140], to: [850, 220], short: Cable, label: [18, 0, start] }
+    LOAD: { from: [930, 160], to: [930, 240], short: Input, label: [16, 0, start] }
