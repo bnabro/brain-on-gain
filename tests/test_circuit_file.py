@@ -376,3 +376,33 @@ def test_harmonics_match_ngspice(name, settings):
     print("ngspice", " ".join(f"{20 * np.log10(w / want[0]):6.1f}" for w in want))
     close = np.where(want > want[0] * 1e-2, 0.2, 1.5)  # 0.2 dB down to -40 dB, looser for the faint ones
     assert np.all((np.abs(db(got) - db(want)) < close)[loud])
+
+
+RAT = circuit.load("rat")
+
+
+@pytest.mark.parametrize("settings", [{}, {"DIST": 0.15, "FILTER": 0}, {"DIST": 1, "FILTER": 0.8}])
+def test_rat_curve_matches_ngspice(settings):
+    f, v = run_text(circuit.netlist(RAT, settings), f"rat_ac_{settings.get('DIST', 'x')}", "ac dec 20 20 16k", ["v(f)"])
+    got = browser({"doc": circuit.for_browser(RAT), "settings": settings, "freqs": list(f.real)})["gain"]
+    assert np.max(abs(db(got) - db(abs(v)))) < .05
+
+
+@pytest.mark.parametrize("name,settings", [("silicon", {}), ("leds", {"D1.model": "red-led", "D2.model": "red-led"}),
+                                           ("no_diodes", {"RSW": 1e9, "DIST": 0.8})])
+def test_rat_sound_matches_ngspice(name, settings):
+    """Hard clipping to ground, and with no diodes the slow LM308 clipping and slewing on its own."""
+    x = dry("lead")[: int(.4 * RATE)] * .2
+    WORK.mkdir(exist_ok=True)
+    up, step = resample_poly(x, OVER, 1), 1 / (RATE * OVER)
+    table = WORK / f"rat_input_{name}.txt"
+    np.savetxt(table, np.c_[np.arange(len(up)) * step, up], fmt="%.8g")
+    source = (f'AIN %vd([IN+ IN-]) fin\n.model fin filesource (file="{table}" amploffset=[0] amplscale=[1] '
+              "timeoffset=0 timescale=1 timerelative=false amplstep=false)")
+    t, v = run_text(circuit.netlist(RAT, settings, source), f"rat_sound_{name}", f"tran {step:.9g} {len(x) / RATE:.9g} 0 {step:.9g}", ["v(f)"])
+    want = resample_poly(np.interp(np.arange(len(up)) * step, t, v), 1, OVER)
+    got = np.array(browser({"doc": circuit.for_browser(RAT), "settings": settings, "input": list(map(float, x))})["out"])
+    skip = int(.05 * RATE)
+    error = np.std(got[skip:] - want[skip:len(got)]) / np.std(want[skip:])
+    print(name, f"peak {abs(want).max():.2f} V, error {error:.3%}")
+    assert error < .03

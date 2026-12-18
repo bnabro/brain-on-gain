@@ -1,0 +1,182 @@
+title: RAT style distortion
+about: >
+  One op amp with a lot of gain, two diodes to ground that flatten whatever it puts out, and a
+  filter knob to tame the fizz. Simple, loud, and one of the most copied pedals ever made.
+
+parts:
+  BAT:
+    kind: battery
+    value: 9
+    pins: [vcc, gnd]
+    name: 9 V battery
+    why: Powers the op amp.
+
+  BIAS:
+    kind: source
+    value: 4.5
+    pins: [vref, gnd]
+    name: Half-battery reference
+    why: >
+      The signal rides on 4.5 V, halfway up the battery, so it can swing both ways. On the real pedal this
+      comes from two equal resistors across the battery.
+
+  IN:
+    kind: input
+    pins: [in, gnd]
+    name: Your guitar
+    why: The signal from your pickups.
+
+  CIN:
+    kind: capacitor
+    value: 22n
+    pins: [in, p]
+    name: Input capacitor
+    why: Lets the guitar in but keeps the pedal's 4.5 V out of your pickups.
+
+  RIN:
+    kind: resistor
+    value: 1M
+    pins: [p, vref]
+    name: Bias resistor
+    why: Lifts the guitar's signal up to 4.5 V. A million ohms, so the guitar barely notices it.
+
+  U1:
+    kind: opamp
+    model: LM308
+    pins: { plus: p, minus: n, out: o, power: vcc }
+    name: LM308 op amp
+    why: >
+      Pushes its output wherever it has to so its two inputs match. It's an old, slow chip, and that
+      slowness is part of the RAT's sound.
+    group: gain
+
+  DIST:
+    kind: pot
+    value: 100k
+    taper: audio
+    pins: [o, n, n]          # wiper tied to one end: a resistor you can vary
+    position: 0.5
+    name: Distortion knob
+    why: >
+      A resistor you can vary, from the output back to the minus input. More resistance, more gain: up to
+      a couple of thousand times.
+    knob: { label: Distortion, low: "0", high: "10" }
+    group: gain
+
+  CF:
+    kind: capacitor
+    value: 100p
+    pins: [o, n]
+    name: Feedback capacitor
+    why: Gives the very highest pitches a way around the Distortion knob, so they get less gain.
+    group: gain
+
+  RA:
+    kind: resistor
+    value: 560
+    pins: [n, ga]
+    name: Bass gain resistor
+    why: With CA, sets the gain for low and middle notes.
+    group: leg
+
+  CA:
+    kind: capacitor
+    value: 4.7u
+    pins: [ga, vref]
+    name: Bass gain capacitor
+    why: Below about 60 Hz this blocks its branch, so the deepest bass gets almost no gain.
+    group: leg
+
+  RB:
+    kind: resistor
+    value: 47
+    pins: [n, gb]
+    name: Treble gain resistor
+    why: With CB, a second branch that only opens up above about 1.5 kHz, adding a lot more gain there.
+    group: leg
+
+  CB:
+    kind: capacitor
+    value: 2.2u
+    pins: [gb, vref]
+    name: Treble gain capacitor
+    why: Blocks the second branch for low notes, so only the upper mids and treble get the full gain.
+    group: leg
+
+  COUT:
+    kind: capacitor
+    value: 4.7u
+    pins: [o, c]
+    name: Coupling capacitor
+    why: Passes the boosted signal on but blocks the op amp's 4.5 V, so the diodes can clip around 0 V.
+
+  RCLIP:
+    kind: resistor
+    value: 1k
+    pins: [c, k]
+    name: Clipping resistor
+    why: Whatever voltage the diodes won't allow across them ends up across this resistor instead.
+    group: clip
+
+  RSW:
+    kind: resistor
+    value: 1
+    pins: [k, kd]
+    name: Diode switch
+    why: A switch, drawn as a resistor. Closed (1 ohm) the diodes are in; open (a billion ohms) they're out.
+    group: clip
+
+  D1:
+    kind: diode
+    model: 1N914
+    pins: [kd, gnd]
+    name: Clipping diode (top)
+    why: Opens when the signal passes about half a volt and flattens the top of the wave.
+    group: clip
+
+  D2:
+    kind: diode
+    model: 1N914
+    pins: [gnd, kd]
+    name: Clipping diode (bottom)
+    why: The same, facing the other way, for the bottom of the wave.
+    group: clip
+
+  RF:
+    kind: resistor
+    value: 1.5k
+    pins: [k, f1]
+    name: Filter resistor
+    why: The smallest the filter's resistance can be, so even fully bright it trims the very top.
+    group: filter
+
+  FILTER:
+    kind: pot
+    value: 100k
+    pins: [f1, f, f]
+    position: 0.2
+    name: Filter knob
+    why: >
+      Adds up to 100k to the filter's resistance. More resistance, lower corner, darker sound. It works
+      backwards from a tone knob: turn it up for less treble.
+    knob: { label: Filter, low: Bright, high: Dark }
+    group: filter
+
+  CFILT:
+    kind: capacitor
+    value: 3.3n
+    pins: [f, gnd]
+    name: Filter capacitor
+    why: Drains treble to ground through the filter's resistance.
+    group: filter
+
+  RBUF:
+    kind: resistor
+    value: 1M
+    pins: [f, gnd]
+    name: Output buffer
+    why: >
+      The real pedal has a one-transistor buffer and a volume knob here. To the filter, the buffer looks
+      like a million ohms to ground, so that's how it's drawn.
+
+output: f

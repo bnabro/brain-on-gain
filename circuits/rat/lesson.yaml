@@ -1,0 +1,251 @@
+# Lesson 9. Steps are shown at both depths unless they say `depth: engineer`.
+# `engineer:` sections and `predict:` questions only appear at the Engineer depth.
+# The diode switch (RSW) is 1 ohm closed and 1 GΩ open.
+# Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
+
+id: rat
+number: 9
+title: A RAT style distortion
+summary: Huge gain from one slow op amp, hard clipping to ground, and a Filter knob that works backwards.
+listen: dry
+input_volts: 0.2
+
+controls:
+  DIST: { min: 0, max: 1, show: knob, low: "0", high: "10" }
+  FILTER: { min: 0, max: 1, show: knob, low: "0", high: "10" }
+  DIODES:
+    label: Clipping diodes
+    choices:
+      - [RAT (silicon), { RSW: 1, D1.model: 1N914, D2.model: 1N914 }]
+      - [Turbo RAT (LEDs), { RSW: 1, D1.model: red-led, D2.model: red-led }]
+      - [You Dirty Rat (germanium), { RSW: 1, D1.model: germanium, D2.model: germanium }]
+      - [No diodes, { RSW: 1G }]
+
+curve: { min: -10, max: 70 }
+
+steps:
+  - id: rat
+    nav: The RAT
+    title: Three jobs, one op amp
+    parts: [U1, D1, D2, FILTER]
+    set: { DIST: 0.5, FILTER: 0.2, RSW: 1 }
+    compare: { labels: [Through the RAT, Your guitar straight in], bypass: true }
+    lead: >
+      The RAT does three things in a row. One op amp boosts your guitar enormously. Two diodes flatten whatever comes
+      out. Then a filter takes the edge off the fizz. That's the whole pedal, and it's been copied more than almost any
+      other.
+    now: With the Distortion knob on {DIST|knob}, the upper mids get about {ratio(2000, "o")|times} bigger before the diodes.
+    try: Play the riff, then switch to your guitar straight in.
+    after:
+      - title: Where you've heard it
+        text: >
+          From grunge to shoegaze to doom, the RAT turns up everywhere, because it can be a light overdrive, a thick
+          distortion or a near-fuzz with one knob. It's the same circuit doing all three.
+    engineer:
+      - title: Distortion as three blocks
+        text: >
+          A gain stage, a clipper and a filter, in that order. Many distortion pedals follow this recipe; they differ in
+          how the gain is shaped, how hard the clipping is and where the filter sits. You've met each block separately:
+          gain in lesson 3, filters in lesson 4, clipping in lesson 8.
+
+  - id: gain
+    nav: Gain
+    title: A lot of gain, shaped
+    parts: [DIST, RA, CA, RB, CB]
+    controls: [DIST]
+    set: { DIST: 0.5 }
+    compare: { labels: [Your setting, Distortion on 0], settings: { DIST: 0 } }
+    lead: >
+      The op amp copies its plus input to its minus input, and the Distortion knob and the parts below it decide how far
+      it must swing its output to do that. Turn the knob up and the gain goes from nothing to over two thousand times.
+    now: >
+      On {DIST|knob}, the upper mids are boosted {gain(2000, "o")|db} and the low E string's 82 Hz only
+      {gain(82, "o")|db}.
+    try: Sweep the knob from 0 to 10 and watch the curve rise, more in the mids than the bass.
+    after:
+      - title: Why the bass stays tight
+        text: >
+          The parts under the op amp let middle and high notes get far more gain than bass. Too much gain on the low
+          strings turns chords into mush, so the RAT simply doesn't give it to them.
+    engineer:
+      - title: Two branches to ground
+        text: >
+          The gain is 1 + R<sub>dist</sub> ÷ Z, where Z is what the minus input sees to ground. Below about
+          1 ÷ (2π × {RA|ohms} × {CA|farads}), around 60 Hz, both capacitors block and Z is huge, so the gain falls toward 1.
+          Above it the {RA|ohms} branch opens. Above 1 ÷ (2π × {RB|ohms} × {CB|farads}), around 1.5 kHz, the {RB|ohms} branch
+          opens as well and Z drops to the two in parallel, so the upper mids get the most.
+    predict:
+      set: { DIST: 0.2 }
+      ask: >
+        With the Distortion knob on {DIST|knob} it adds {below("DIST")|ohms}. Well above both corners, both branches are open,
+        so Z is {RA|ohms} and {RB|ohms} in parallel. How many times does the op amp boost the treble?
+      answer: 1 + below("DIST") / par(RA, RB)
+      unit: times
+      check: ratio(5000, "o")
+      agree: 0.05
+      explain: >
+        1 + {below("DIST")|ohms} ÷ {par(RA, RB)|ohms} is {answer|times}. The simulated op amp boosts 5 kHz by {check|times}.
+
+  - id: speed
+    nav: Too slow
+    depth: engineer
+    title: The LM308 runs out of speed
+    parts: [U1, DIST, CF]
+    controls: [DIST]
+    set: { DIST: 1 }
+    compare: { labels: [Full distortion, Halfway], settings: { DIST: 0.5 } }
+    lead: >
+      With the knob all the way up, the formula from the last step promises
+      {1 + below("DIST") / par(RA, RB)|times}. The curve doesn't get there: above a few hundred hertz it bends down. The op amp
+      can't keep up.
+    now: At full distortion, 1 kHz gets {ratio(1000, "o")|times}, but 5 kHz only {ratio(5000, "o")|times}.
+    engineer:
+      - title: Gain times bandwidth
+        text: >
+          An op amp has a fixed budget, its <b>gain-bandwidth product</b>. The RAT's LM308 has about 1 MHz: it can give 1,000×
+          up to 1 kHz, or 100× up to 10 kHz, but not both. At full distortion the RAT asks for more than the chip can give, so
+          the treble gets less. That smoothing is part of why a RAT on 10 isn't harsher than it is.
+      - title: Slew rate
+        text: >
+          The 308 is slow in a second way too: its output can only move about 0.3 V per microsecond. When it's clipping, each
+          flip from one rail to the other takes over 20 µs, so the square edges come out sloped. Swap in a faster op amp and
+          a RAT gets noticeably brighter and harsher, which is why players argue about which chip is in theirs.
+    predict:
+      ask: >
+        The LM308's gain-bandwidth product is about 1 MHz. At 5 kHz, what's the most gain it can give?
+      answer: 1000000 / 5000
+      unit: times
+      check: ratio(5000, "o")
+      agree: 0.05
+      explain: >
+        1 MHz ÷ 5 kHz = {answer|times}. The simulated op amp gives {check|times} at 5 kHz, far short of the
+        {1 + below("DIST") / par(RA, RB)|times} the parts ask for.
+
+  - id: clip
+    nav: Clipping
+    title: Hard clipping to ground
+    parts: [RCLIP, D1, D2, RSW]
+    controls: [DIODES]
+    tone: 200
+    set: { DIST: 0.5, RSW: 1, D1.model: 1N914, D2.model: 1N914 }
+    compare: { labels: [Your diodes, No diodes], settings: { RSW: 1G } }
+    lead: >
+      After the op amp, two diodes go straight to ground. Once the signal passes about half a volt they open and flatten
+      the wave hard. A Tube Screamer puts its diodes in the op amp's feedback instead, which clips more gently.
+    now: A steady 200 Hz note comes out flattened at {top()|volts}.
+    try: >
+      Try each set of diodes and watch the wave's height. LEDs clip later and louder, germanium earlier and softer. Then
+      play the riff with each.
+    after:
+      - title: Famous versions
+        text: >
+          The Turbo RAT swaps the diodes for LEDs: louder and more open. The You Dirty Rat uses germanium diodes: softer and
+          a bit quieter. Take the diodes out and the op amp clips by itself when it runs out of battery.
+    engineer:
+      - title: Clipping twice
+        text: >
+          At high gain the op amp hits its own limits first, about a volt from each supply rail, and the diodes then clip
+          what's left. The resistor before them limits their current, the same divider idea as lesson 8.
+    predict:
+      set: { RSW: 1G }
+      ask: >
+        With the diodes switched out, the op amp clips on its own. It sits at 4.5 V and can swing to within 1 V of either
+        rail, 0 V or 9 V. How high does the flattened wave reach above its middle?
+      answer: 4.5 - 1
+      unit: volts
+      check: top()
+      agree: 0.05
+      explain: >
+        4.5 − 1 = {answer|volts}. The simulated wave tops out at {check|volts}, about six times higher than with silicon diodes,
+        which is why a RAT with its diodes removed is so much louder.
+
+  - id: filter
+    nav: Filter
+    title: A tone knob that works backwards
+    parts: [RF, FILTER, CFILT]
+    controls: [FILTER]
+    set: { DIST: 0.5, FILTER: 0.5, RSW: 1, D1.model: 1N914, D2.model: 1N914 }
+    compare: { labels: [Your setting, Filter on 0], settings: { FILTER: 0 } }
+    lead: >
+      Hard clipping makes a lot of fizzy high harmonics. The Filter knob trims them: a resistor and a capacitor draining
+      treble to ground. Turning it up adds resistance, so it removes more, the opposite of most tone knobs.
+    now: On {FILTER|knob}, the filter starts cutting at {corner("k")|hz}.
+    try: Sweep the Filter from 0 to 10. Low settings are bright and raspy; high ones are dark and thick.
+    engineer:
+      - title: Lesson 4 again
+        text: >
+          It's a first-order treble cut, 6 dB per octave, with the corner at 1 ÷ (2π × R × C). The knob sweeps R from
+          {RF|ohms} up to {RF + FILTER.track|ohms}, so the corner moves across almost the whole guitar range.
+    predict:
+      ask: >
+        The filter's resistance is the fixed {RF|ohms} plus the knob's {below("FILTER")|ohms}, with a {CFILT|farads}
+        capacitor. The output buffer's {RBUF|ohms} sits across the capacitor too, so the resistance the capacitor really sees
+        is that total in parallel with {RBUF|ohms}. Where's the corner?
+      answer: 1 / (2 * pi * par(RF + below("FILTER"), RBUF) * CFILT)
+      unit: hz
+      check: corner("k")
+      agree: 0.05
+      explain: >
+        The formula gives {answer|hz}, and the simulated filter, measured from the diodes to the output, is 3 dB down at
+        {check|hz}. Leave out the buffer and you'd say {1 / (2 * pi * (RF + below("FILTER")) * CFILT)|hz}: even a million
+        ohms matters when the filter's own resistance is tens of thousands.
+
+  - id: design
+    nav: Design
+    title: Dial in your RAT
+    free: true
+    controls: [DIST, FILTER, DIODES]
+    compare: { labels: [Your setting, Stock], stock: true }
+    lead: >
+      Light overdrive, thick distortion or near-fuzz: it's all in where you set these.
+    now: The upper mids are boosted {gain(2000, "o")|db} and the filter starts cutting at {corner("k")|hz}.
+    try: Find a light crunch with the Distortion low and the Filter low. Then go full fuzz with both up and no diodes.
+
+drawing:
+  size: [1000, 520]
+  wires:
+    - [40, 190, 40, 160, 70, 160]
+    - [120, 160, 270, 160]
+    - [270, 200, 250, 200, 250, 240]
+    - [180, 240, 300, 240]
+    - [360, 180, 440, 180]
+    - [390, 180, 390, 460, 350, 460]
+    - [390, 410, 370, 410]
+    - [290, 410, 180, 410]
+    - [310, 460, 180, 460, 180, 240]
+    - [490, 180, 500, 180]
+    - [560, 180, 640, 180]
+    - [600, 230, 600, 240]
+    - [570, 240, 640, 240]
+    - [700, 180, 710, 180]
+    - [800, 180, 920, 180, 920, 200]
+    - [920, 180, 950, 180]
+  dots: [[160, 160], [250, 240], [220, 240], [390, 180], [390, 410], [180, 410], [600, 180], [600, 240], [840, 180], [920, 180]]
+  grounds: [[40, 250], [570, 300], [640, 300], [840, 260], [920, 270], [700, 110], [780, 110]]
+  text:
+    - [160, 88, "4.5 V", middle]
+    - [220, 356, "4.5 V", middle]
+    - [300, 356, "4.5 V", middle]
+    - [956, 185, "Out", start]
+  parts:
+    BAT: { from: [700, 50], to: [700, 110], short: 9 V, label: [26, 0, start] }
+    BIAS: { from: [780, 50], to: [780, 110], short: 4.5 V, label: [26, 0, start] }
+    IN: { from: [40, 190], to: [40, 250], short: Guitar, label: [24, 0, start] }
+    CIN: { from: [70, 160], to: [120, 160], short: In }
+    RIN: { from: [160, 160], to: [160, 100], short: Bias, label: [14, 0, start] }
+    U1: { at: [320, 180], short: LM308, flip: true }
+    DIST: { from: [370, 410], to: [290, 410], short: Distortion, label: [0, -28, middle], wiper: { side: down, reach: 434, then: [[270, 434], [270, 410]] } }
+    CF: { from: [350, 460], to: [310, 460], short: CF, label: [0, 36, middle] }
+    RB: { from: [220, 240], to: [220, 290], short: RB, label: [12, 0, start] }
+    CB: { from: [220, 290], to: [220, 340], short: CB, label: [12, 0, start] }
+    RA: { from: [300, 240], to: [300, 290], short: RA, label: [12, 0, start] }
+    CA: { from: [300, 290], to: [300, 340], short: CA, label: [12, 0, start] }
+    COUT: { from: [440, 180], to: [490, 180], short: Out cap }
+    RCLIP: { from: [500, 180], to: [560, 180], short: R }
+    RSW: { from: [600, 180], to: [600, 230], short: Switch, label: [12, 0, start] }
+    D1: { from: [570, 240], to: [570, 300], short: D1, label: [-14, 0, end] }
+    D2: { from: [640, 300], to: [640, 240], short: D2, label: [14, 0, start] }
+    RF: { from: [640, 180], to: [700, 180], short: RF }
+    FILTER: { from: [710, 180], to: [800, 180], short: Filter, label: [0, 30, middle], wiper: { side: up, reach: 150, then: [[820, 150], [820, 180]] } }
+    CFILT: { from: [840, 180], to: [840, 260], short: C, label: [14, 0, start] }
+    RBUF: { from: [920, 200], to: [920, 270], short: Buffer, label: [14, 0, start] }

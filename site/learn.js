@@ -200,6 +200,16 @@ function drawCircuit() {
       s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${p.name}">${body}</g>`;
       continue;
     }
+    if (p.kind === "opamp") { // centre at g.at: minus input upper left, plus lower left, output right (flip: true swaps the inputs)
+      const [x, y] = g.at, up = g.flip ? "+" : "−", down = g.flip ? "−" : "+";
+      let body = `<path d="M${x - 35} ${y - 40}V${y + 40}L${x + 40} ${y}Z" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>` +
+        ln(`M${x - 50} ${y - 20}H${x - 35}M${x - 50} ${y + 20}H${x - 35}M${x + 40} ${y}H${x + 55}`, c) +
+        tx(x - 25, y - 14, up, c, "middle", 18) + tx(x - 25, y + 27, down, c, "middle", 18);
+      const [dx, dy, anchor] = g.label || [0, -52, "middle"];
+      body += tx(x + dx, y + dy, g.short ?? "", c, anchor, 14);
+      s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${p.name}">${body}</g>`;
+      continue;
+    }
     const [a, b] = [g.from, g.to];
     let body = symbol(p.kind, a, b, c);
     if (p.kind === "pot" && g.wiper) { // the wiper sits where the knob has put it along the track
