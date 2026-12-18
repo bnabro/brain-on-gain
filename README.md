@@ -48,6 +48,15 @@ The probe is a multimeter with its black lead on ground: touch any wire, pin or 
 DC voltage there (a test holds it to ngspice's operating point), how much bigger the guitar's
 signal is there, and listen at that point the way a tech signal-traces an amp.
 
+### The repair bench
+
+`editor.html?repair=<name>` is a repair bench: the circuit from `circuits/<name>/repair.yaml` comes
+in with one part secretly broken (`site/faults.js`: open, shorted, the wrong value fitted, or a
+tired battery), while the drawing still shows it as good. You measure and listen, compare with
+what a working one reads, and replace the part you think failed. Each fault states the readings
+its explanation relies on, and `tests/test_repair.py` holds them to the simulator, along with
+checking that every fault changes something a meter or a listener could find.
+
 Every course circuit opens in it from its lesson ("Open in the editor"), drawn exactly as there.
 A design is plain JSON in the same drawing format the lessons use; it saves to your account
 (`/api/designs`), to a file, or as a draft in the browser.

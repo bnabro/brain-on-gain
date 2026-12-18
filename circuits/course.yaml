@@ -1,6 +1,7 @@
 # The course. Circuit lessons teach what each part does, at two depths: Player (plain words)
 # and Engineer (work it out, then check against the simulator). Analysis lessons are Engineer only.
-# `lesson:` names a folder in circuits/. Items without one are planned.
+# `lesson:` names a folder in circuits/; `repair:` names one with a repair.yaml, a repair bench in
+# the editor. Items without either (or an href) are planned.
 
 lessons:
   - lesson: guitar-knobs
@@ -30,3 +31,5 @@ lessons:
       the course to start from, and save your designs to your account.
     kind: project
     href: editor.html
+  - repair: clean-boost
+    kind: repair
