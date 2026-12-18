@@ -93,6 +93,7 @@ parts:
 
   AMP:
     kind: resistor
+    stand_in: the amp's input
     value: 1M
     pins: [out, gnd]
     name: Amp input

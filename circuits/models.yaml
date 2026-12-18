@@ -49,7 +49,7 @@ diode:
 transistor:
   small-npn:
     short: NPN
-    about: A general-purpose small silicon NPN transistor, like a 2N3904.
+    about: A small silicon NPN with a high current gain, around 400, like a 2N5088.
     type: npn
     is: 6.7e-15     # saturation current, amps
     bf: 400         # current gain, forward
@@ -59,7 +59,7 @@ transistor:
     cjc: 3.6e-12    # base-collector capacitance
   silicon-npn:
     short: silicon
-    about: A small silicon NPN with a current gain around 150, the range fuzz builders tend to pick.
+    about: A small silicon NPN with a current gain around 150, like a 2N3904, the range fuzz builders tend to pick.
     type: npn
     is: 1.0e-14
     bf: 150

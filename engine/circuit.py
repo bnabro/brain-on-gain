@@ -22,7 +22,7 @@ KINDS = {
     "transistor": ("collector", "base", "emitter"),
 }
 NEEDS_VALUE = {"resistor", "capacitor", "inductor", "battery", "source", "pot"}
-TAPERS = {"linear", "audio"}
+TAPERS = {"linear", "audio", "reverse"}  # B, A and C on a pot's label
 SMALLEST_OHMS = 1  # a pot turned all the way still has about an ohm of contact
 
 
@@ -77,6 +77,8 @@ def check(doc):
             raise CircuitError(f"{pid}: position must be between 0 and 1")
         if kind == "pot" and p.get("taper", "linear") not in TAPERS:
             raise CircuitError(f"{pid}: taper must be one of {', '.join(sorted(TAPERS))}")
+        if "stand_in" in p and not (isinstance(p["stand_in"], str) and p["stand_in"].strip()):
+            raise CircuitError(f"{pid}: stand_in should say what the part stands in for")
         if kind == "opamp" and str(p.get("model")) not in library["opamp"]:
             raise CircuitError(f"{pid}: no op amp model {p.get('model')!r} in models.yaml")
         if kind == "transistor" and str(p.get("model")) not in library["transistor"]:
@@ -125,8 +127,13 @@ def settings(doc, changes=None):
 
 def taper(kind, position):
     """How much of the track sits between the first pin and the wiper. Audio tracks (used for volume)
-    change slowly at first: about 10% of the track at half way. Must match taper() in site/circuit.js."""
-    return (10 ** (2 * position) - 1) / 99 if kind == "audio" else position
+    change slowly at first: about 10% of the track at half way. Reverse audio is the mirror image:
+    fast at first, about 90% at half way. Must match taper() in site/circuit.js."""
+    if kind == "audio":
+        return (10 ** (2 * position) - 1) / 99
+    if kind == "reverse":
+        return 1 - taper("audio", 1 - position)
+    return position
 
 
 def pot_halves(total, position, kind="linear"):

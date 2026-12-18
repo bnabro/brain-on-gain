@@ -79,10 +79,13 @@ parts:
   DRIVE:
     kind: pot
     value: 500k
+    taper: audio           # an A500k, like the original pedal
     pins: [o1, d, d]       # wiper tied to one end: a resistor you can vary
-    position: 0.5
+    position: 0.85163      # 250k, as in the original stage.cir: about 8.5 on an audio-taper knob
     name: Drive knob
-    why: Adds up to 500k to the drive resistor. More resistance means more boost.
+    why: >
+      Adds up to 500k to the drive resistor. More resistance means more boost. It's an audio-taper pot, so
+      the first half of its turn adds only about a tenth of that, and the boost comes on fast near the top.
     knob: { label: Drive, low: Less, high: More }
     group: rf
 

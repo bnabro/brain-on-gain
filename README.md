@@ -24,6 +24,17 @@ pre-rendered comparison page is still there at `/quick.html`.
 | `infra/` | Terraform: private S3 bucket, CloudFront, GitHub deploy role |
 | `dist/` | The finished site. Generated, never committed |
 
+## Real parts only
+
+`circuits/catalog.yaml` lists what you can actually buy: resistors in E24 values, ceramic, film
+and electrolytic capacitors in their usual series, stock pot values with A, B and C tapers, and
+diodes, transistors and op amps by part number, each tied to a simulation model. The editor
+will offer only these, and `engine/catalog.py` turns a circuit into a parts list.
+
+A test checks every course circuit against the catalog. Parts that aren't really parts (the
+pickup, cables, the amp's input, switches modelled as 1 Ω or 1 GΩ) say what they stand for
+with `stand_in:`, and are left off parts lists.
+
 ## Accounts
 
 People sign in on Cognito's own pages (the authorization code flow with PKCE, so the site

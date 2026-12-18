@@ -28,6 +28,7 @@ parts:
 
   R3:
     kind: resistor
+    stand_in: leaves the second stage out until the lesson switches it in
     value: 1
     pins: [a, b]
     name: Second-stage resistor
@@ -38,6 +39,7 @@ parts:
 
   C3:
     kind: capacitor
+    stand_in: leaves the second stage out until the lesson switches it in
     value: 1p
     pins: [b, gnd]
     name: Second-stage capacitor

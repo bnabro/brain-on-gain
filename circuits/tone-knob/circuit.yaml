@@ -12,6 +12,7 @@ parts:
 
   PUL:
     kind: inductor
+    stand_in: the guitar's pickup
     value: 2.5
     pins: [in, coil]
     name: Pickup coil
@@ -21,6 +22,7 @@ parts:
 
   PUR:
     kind: resistor
+    stand_in: the guitar's pickup
     value: 6k
     pins: [coil, a]
     name: Pickup wire
@@ -28,6 +30,7 @@ parts:
 
   CABLE:
     kind: capacitor
+    stand_in: a guitar cable
     value: 500p
     pins: [a, gnd]
     name: Guitar cable
@@ -54,6 +57,7 @@ parts:
 
   AMP:
     kind: resistor
+    stand_in: the amp's input
     value: 1M
     pins: [a, gnd]
     name: Your amp

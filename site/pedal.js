@@ -16,7 +16,8 @@
     const parts = { ...base.parts }, set = (id, change) => { parts[id] = { ...parts[id], ...change }; };
     const settings = {
       RG: p.rg,
-      DRIVE: Math.max(0, Math.min(1, (p.rf - base.parts.RF.value) / base.parts.DRIVE.value)),
+      // the page works in resistance; the knob's position depends on its taper
+      DRIVE: C.untaper(base.parts.DRIVE.taper, Math.max(0, Math.min(1, (p.rf - base.parts.RF.value) / base.parts.DRIVE.value))),
     };
     if (p.cg) settings.CG = p.cg;
     else { delete parts.CG; set("RG", { pins: ["n1", "vref"] }); } // the ground resistor goes straight to 4.5 V
