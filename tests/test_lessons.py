@@ -54,3 +54,23 @@ def test_course_plan_reads():
     plan = lesson.course()
     built = [item for item in plan["lessons"] if item.get("lesson")]
     assert built and all(item["title"] and item["href"] for item in built)
+
+
+def test_the_course_is_in_numbered_modules():
+    plan = lesson.course()
+    assert [m["title"] for m in plan["modules"]] == ["How pedals work", "On the bench", "Amplifiers"]
+    for m in plan["modules"]:
+        assert [item["number"] for item in m["lessons"]] == list(range(1, len(m["lessons"]) + 1))
+        assert all(item["module"] == m["number"] for item in m["lessons"])
+    assert len(plan["lessons"]) == sum(len(m["lessons"]) for m in plan["modules"])
+    assert lesson.for_browser("rat")["module"] == 1 and lesson.for_browser("rat")["number"] == 9
+
+
+def test_a_lesson_numbered_out_of_place_is_caught(monkeypatch):
+    real = lesson.load
+    def misnumbered(name):
+        data, doc = real(name)
+        return ({**data, "number": 4} if name == "fuzz" else data), doc
+    monkeypatch.setattr(lesson, "load", misnumbered)
+    with pytest.raises(circuit.CircuitError, match="fuzz: its lesson.yaml says lesson 4"):
+        lesson.course()

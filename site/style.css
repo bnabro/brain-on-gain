@@ -84,7 +84,7 @@ a.button.go{background:var(--hot);border-color:var(--hot);color:#33060d;font-wei
 .stop.later .num{background:var(--deep);color:var(--soft);border:2px solid var(--line)}
 .stop.side{opacity:.6}
 .stop>div{background:var(--deep);border-radius:8px;padding:12px 16px}
-.stop h2{margin:0 0 4px;font-size:20px}.stop p{margin:0 0 6px}
+.stop h3{margin:0 0 4px;font-size:20px}.stop p{margin:0 0 6px}
 .kind{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft)}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px!important}
 .soon{color:var(--soft);font-size:15px}
@@ -161,3 +161,11 @@ dialog h2{margin:0 0 6px}dialog h3{margin:18px 0 4px;font-size:17px}dialog p{mar
 .verdict{border-radius:8px;padding:10px 14px;margin:10px 0;background:#0003;border:2px solid var(--line)}.verdict.good{border-color:var(--hot)}.verdict p{margin:0 0 6px}.verdict p:last-child{margin:0}
 .hint{background:#0003;border-radius:8px;padding:10px 14px}
 #repair details{margin:12px 0}#repair summary{cursor:pointer;font-weight:700}
+/* course modules */
+.module{margin:28px 0 8px}
+.modhead{border-bottom:2px solid var(--line);padding-bottom:10px}
+.modhead h2{margin:2px 0 6px;font-size:28px}.modhead p{margin:0 0 6px}
+.modhead .kind{text-transform:uppercase;letter-spacing:.06em;font-size:14px;color:var(--soft);margin:0}
+.module .path{margin-top:18px}
+.stop.bench:not(.later) .num{background:#fff;color:#4a0912}.stop.bench .num{border-radius:4px}
+.stop.repair .num{border-radius:10px}

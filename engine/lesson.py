@@ -4,6 +4,7 @@ check that everything they mention exists, and turn them into JSON for the site.
 A lesson is steps of plain text plus a few kinds of instruction: which parts to highlight,
 which knobs to offer, what to compare against, and questions with a textbook answer that the
 simulator checks. tests/test_lessons.py makes sure every number a lesson states is true."""
+import functools
 import json
 
 import yaml
@@ -99,26 +100,52 @@ def for_browser(name):
         out["steps"].append(step)
     out["circuit"] = circuit.for_browser(doc)
     out.setdefault("input_volts", 0.3)
+    out["module"], number_in_module = place(name)
+    out["number"] = number_in_module or lesson.get("number")
     return out
 
 
 def course():
-    """The course plan, with each built lesson's title and summary filled in from its file."""
+    """The course plan: modules of numbered stops, each built one's title and summary filled in
+    from its file. Also `lessons`: every stop in order, flat, with its module and number."""
+    from engine import repair
     plan = yaml.safe_load((CIRCUITS / "course.yaml").read_text())
-    for item in plan["lessons"]:
-        if item.get("lesson"):
-            lesson, _ = load(item["lesson"])
-            item.setdefault("title", lesson["title"])
-            item.setdefault("summary", lesson["summary"])
-            item["engineer_only"] = bool(lesson.get("engineer_only"))
-            item["href"] = f"learn.html?lesson={item['lesson']}"
-        elif item.get("repair"):  # a repair bench, in the editor
-            from engine import repair
-            bench, _ = repair.load(item["repair"])
-            item.setdefault("title", bench["title"])
-            item.setdefault("summary", " ".join(bench["summary"].split()))
-            item["href"] = f"editor.html?repair={item['repair']}"
+    flat = []
+    for m, module in enumerate(plan["modules"], 1):
+        module["number"] = m
+        module["summary"] = " ".join(module["summary"].split())
+        for n, item in enumerate(module["lessons"], 1):
+            item["module"], item["number"] = m, n
+            if item.get("lesson"):
+                lesson, _ = load(item["lesson"])
+                if lesson.get("number", n) != n:
+                    raise CircuitError(f"{item['lesson']}: its lesson.yaml says lesson {lesson['number']}, "
+                                       f"but course.yaml puts it at lesson {n} of module {m}")
+                item.setdefault("title", lesson["title"])
+                item.setdefault("summary", lesson["summary"])
+                item["engineer_only"] = bool(lesson.get("engineer_only"))
+                item["href"] = f"learn.html?lesson={item['lesson']}"
+            elif item.get("repair"):  # a repair bench, in the editor
+                bench, _ = repair.load(item["repair"])
+                item.setdefault("title", bench["title"])
+                item.setdefault("summary", bench["summary"])
+                item["faults"] = len(bench["faults"])
+                item["href"] = f"editor.html?repair={item['repair']}"
+            item["summary"] = " ".join(str(item.get("summary", "")).split())
+            if not item.get("title"):
+                raise CircuitError(f"module {m}, stop {n}: needs a title")
+            flat.append(item)
+    plan["lessons"] = flat
     return plan
+
+
+@functools.cache
+def place(name):
+    """(module, number) of a lesson in the course."""
+    for item in course()["lessons"]:
+        if item.get("lesson") == name:
+            return item["module"], item["number"]
+    return None, None
 
 
 if __name__ == "__main__":

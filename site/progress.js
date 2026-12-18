@@ -1,5 +1,7 @@
 /* What the visitor has done. Kept in this browser, and also in their account when they're signed in.
-   { depth: "player" | "engineer", lessons: { id: { player: true, engineer: true, answered: { stepId: true } } } } */
+   { depth: "player" | "engineer", lessons: { id: { player: true, engineer: true, answered: { stepId: true } } } }
+   A repair bench is kept as "repair:<name>": `answered` holds each fault fixed (by its number), and
+   `done` is set once they all are. */
 (function (root) {
   const KEY = "brainongain.progress";
   let pushing = null;
@@ -17,7 +19,7 @@
     for (const p of [theirs, mine]) {
       for (const [id, l] of Object.entries(p?.lessons || {})) {
         const o = (out.lessons[id] ??= { answered: {} });
-        for (const d of ["player", "engineer"]) if (l[d]) o[d] = true;
+        for (const d of ["player", "engineer", "done"]) if (l[d]) o[d] = true;
         Object.assign(o.answered, l.answered || {});
       }
     }

@@ -1,35 +1,104 @@
-# The course. Circuit lessons teach what each part does, at two depths: Player (plain words)
-# and Engineer (work it out, then check against the simulator). Analysis lessons are Engineer only.
-# `lesson:` names a folder in circuits/; `repair:` names one with a repair.yaml, a repair bench in
-# the editor. Items without either (or an href) are planned.
+# The course, in modules. Each module is a list of stops: `lesson:` names a folder in circuits/
+# with a lesson.yaml, `repair:` one with a repair.yaml (a repair bench in the editor), `href:`
+# links anything else. Stops with none of these are planned, and show as "coming soon".
+# Lessons are numbered within their module, in this order; a lesson.yaml's `number:` must match.
+#
+# Circuit lessons teach what each part does, at two depths: Player (plain words) and Engineer
+# (work it out, then check against the simulator). Analysis lessons are Engineer only.
 
-lessons:
-  - lesson: guitar-knobs
-    kind: circuit
-  - lesson: cable
-    kind: analysis
-  - lesson: clean-boost
-    kind: circuit
-  - lesson: filters
-    kind: analysis
-  - lesson: fuzz
-    kind: circuit
-  - lesson: buffers
-    kind: analysis
-  - lesson: tube-screamer
-    kind: circuit
-    deeper: { title: Inside its tone knob, href: tone.html }
-  - lesson: harmonics
-    kind: analysis
-  - lesson: rat
-    kind: circuit
-  - lesson: power
-    kind: analysis
-  - title: Design your own pedal
+modules:
+  - title: How pedals work
     summary: >
-      Draw a circuit from real parts, hear it, and download the parts list. Open any circuit from
-      the course to start from, and save your designs to your account.
-    kind: project
-    href: editor.html
-  - repair: clean-boost
-    kind: repair
+      From the knobs on your guitar to fuzz, overdrive and distortion: what every part in a pedal
+      does, how gain and clipping shape the sound, and how to design your own.
+    lessons:
+      - lesson: guitar-knobs
+        kind: circuit
+      - lesson: cable
+        kind: analysis
+      - lesson: clean-boost
+        kind: circuit
+      - lesson: filters
+        kind: analysis
+      - lesson: fuzz
+        kind: circuit
+      - lesson: buffers
+        kind: analysis
+      - lesson: tube-screamer
+        kind: circuit
+        deeper: { title: Inside its tone knob, href: tone.html }
+      - lesson: harmonics
+        kind: analysis
+      - lesson: rat
+        kind: circuit
+      - lesson: power
+        kind: analysis
+      - title: Design your own pedal
+        summary: >
+          Draw a circuit from real parts, hear it, and download the parts list. Open any circuit
+          from the course to start from, and save your designs to your account.
+        kind: project
+        href: editor.html
+
+  - title: On the bench
+    summary: >
+      Measuring, testing and troubleshooting: how to use a meter, find a bad part by measuring
+      instead of guessing, and fix it for good. Everything here runs on 9 volts, so it's safe to
+      learn on.
+    lessons:
+      - title: Your multimeter
+        summary: >
+          Volts, resistance and continuity: what each setting measures, where the leads go, and
+          what a reading is telling you.
+        kind: bench
+      - repair: clean-boost
+        kind: repair
+      - title: Reading parts
+        summary: >
+          Resistor colour bands, capacitor codes and transistor pinouts, so you can check that the
+          part in your hand is the part on the schematic.
+        kind: bench
+      - title: Fix the fuzz
+        summary: Two transistors feeding each other, so one bad part can make both read wrong. Find which.
+        kind: repair
+      - title: Fix the Tube Screamer
+        summary: Op amp faults, a missing bias voltage, and clipping diodes that have failed.
+        kind: repair
+      - title: Soldering and safe repairs
+        summary: >
+          Taking parts out and putting them in without lifting pads or cooking them, and checking
+          your work before you power it up.
+        kind: bench
+
+  - title: Amplifiers
+    summary: >
+      How an amp turns a guitar's tiny signal into something that moves a speaker, from a
+      practice amp's transistors to tube amps with hundreds of volts inside, and how to work on
+      one safely.
+    lessons:
+      - title: How an amp works
+        summary: Preamp, tone stack, power amp and speaker, what each stage does, and why it takes so many.
+        kind: circuit
+      - title: Staying safe around high voltage
+        summary: >
+          Why an unplugged tube amp can still kill you, and the habits that keep techs alive:
+          draining the capacitors, one hand at a time, a light-bulb limiter.
+        kind: bench
+      - title: A solid-state amp
+        summary: Transistors and op amps doing the whole job, as in most practice amps.
+        kind: circuit
+      - title: Power supplies
+        summary: Transformer, rectifier and filter capacitors, turning the wall socket into the steady voltages an amp runs on.
+        kind: circuit
+      - title: A tube gain stage
+        summary: The 12AX7 triode, how a tube amplifies, how it's biased, and why it clips the way it does.
+        kind: circuit
+      - title: The tone stack
+        summary: Bass, middle and treble knobs that all change each other, and why.
+        kind: circuit
+      - title: The power amp and output transformer
+        summary: Push-pull power tubes, bias, and the transformer that matches them to the speaker.
+        kind: circuit
+      - title: Fix an amp
+        summary: Hum, crackle, no sound and blown fuses, troubleshooting a whole amp safely.
+        kind: repair

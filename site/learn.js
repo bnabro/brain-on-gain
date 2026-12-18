@@ -350,7 +350,7 @@ fetch(`lessons/${encodeURIComponent(id)}.json`).then((r) => { if (!r.ok) throw E
     document.querySelector(".lessonbar .depth").outerHTML = `<span class="tag">An Engineer lesson</span>`;
   }
   document.title = `${lesson.title} · Your Brain on Gain`;
-  $("lessontitle").innerHTML = `Lesson ${lesson.number}: <b>${lesson.title}</b> · <a href="course.html">Course map</a> · <a href="editor.html?open=${encodeURIComponent(id)}">Open in the editor</a>`;
+  $("lessontitle").innerHTML = `${lesson.module ? `Module ${lesson.module} · ` : ""}Lesson ${lesson.number}: <b>${lesson.title}</b> · <a href="course.html">Course map</a> · <a href="editor.html?open=${encodeURIComponent(id)}">Open in the editor</a>`;
   worker.postMessage({ doc });
   if (lesson.tone != null) riff = "tone:" + [].concat(lesson.tone).join(","); // tone lessons start on the tone
   setDepth(depth);

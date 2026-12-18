@@ -15,7 +15,7 @@ pre-rendered comparison page is still there at `/quick.html`.
 
 | Folder | Holds |
 |---|---|
-| `circuits/` | One folder per circuit, with its lesson (`lesson.yaml`) if it has one. The course plan is `course.yaml`. New circuits are a `circuit.yaml` (see below). The original overdrive is still `stage.cir` and `lesson.json`, with models in `parts.lib` |
+| `circuits/` | One folder per circuit, with its lesson (`lesson.yaml`) if it has one. The course plan is `course.yaml`, in three modules: how pedals work, bench work, and amplifiers. New circuits are a `circuit.yaml` (see below). The original overdrive is still `stage.cir` and `lesson.json`, with models in `parts.lib` |
 | `api/` | The API behind `/api`: one Lambda function (`handler.py`), the database's tables (`migrations/`) and the tool that applies them (`migrate.py`) |
 | `engine/` | Reads circuit files, runs ngspice, matches loudness |
 | `samples/` | Dry guitar recordings and their credits |
@@ -168,7 +168,8 @@ Settings can also swap a part's model, like `Q1.model: silicon-npn`, and a contr
 A lesson can use another lesson's circuit with `circuit: <name>`, and `engineer_only: true` makes
 it an analysis lesson with no Player depth (lesson 2 does both).
 
-Add it to `circuits/course.yaml` to put it on the map.
+Add it to a module in `circuits/course.yaml` to put it on the map. Lessons are numbered by
+their place in their module ("Module 1 · Lesson 7"), and a lesson.yaml's `number:` must match.
 
 ## Describing a circuit
 
