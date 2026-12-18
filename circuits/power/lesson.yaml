@@ -1,0 +1,259 @@
+# Lesson 10, an Engineer lesson. Steps with a `tone` show the wave and its harmonics.
+# The switches (RINJ, RGTR, RQ) are 1 ohm closed and 1 GΩ open. In "Noise on the power" mode the input stands
+# in for hum on the supply instead of the guitar.
+# Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
+
+id: power
+engineer_only: true
+number: 10
+title: Headroom and power
+summary: 9 V versus 18 V, and what a pedal's power section does before the signal ever arrives.
+listen: dry
+input_volts: 0.3
+
+controls:
+  GAIN: { min: 0, max: 1, show: knob, low: "0", high: "10" }
+  SUPPLY:
+    label: Power
+    choices:
+      - [Tired battery, { BAT: 7 }]
+      - [9 V, { BAT: 9 }]
+      - [18 V, { BAT: 18 }]
+  MODE:
+    label: Input
+    choices:
+      - [Guitar, { RGTR: 1, RQ: 1G, RINJ: 1G }]
+      - [Noise on the power, { RGTR: 1G, RQ: 1, RINJ: 1 }]
+  CFP: { label: Supply filter capacitor, min: 1u, max: 1m, log: true, show: farads, low: Less filtering, high: More filtering }
+  CV: { label: Reference capacitor, min: 10n, max: 100u, log: true, show: farads, low: Less filtering, high: More filtering }
+
+curve: { min: -10, max: 40 }
+
+steps:
+  - id: headroom
+    nav: Headroom
+    title: How much room the signal has
+    parts: [U1, RV1, RV2]
+    controls: [GAIN]
+    tone: 200
+    set: { BAT: 9, GAIN: 1, IN: 1, RGTR: 1, RQ: 1G, RINJ: 1G }
+    compare: { labels: [Your setting, Gain on 2], settings: { GAIN: 0.2 } }
+    real: true
+    lead: >
+      An op amp runs between its two supply rails, here 0 V and the battery. It sits halfway, so the signal can swing both
+      ways, and it can get to within about 1.3 V of either rail. That space is its <b>headroom</b>. Ask for more and the
+      wave's tops get cut off.
+    now: >
+      At {gain(1000)|db} of boost, a {input_volts * IN|volts} tone would come out {input_volts * IN * ratio(1000)|volts} high.
+      It only gets to {top()|volts}.
+    try: Turn the Gain down until the wave stops being clipped, then up again. Listen to the riff do the same.
+    engineer:
+      - title: Clean and dirty boosts
+        text: >
+          Headroom is why a clean boost on a 9 V battery isn't always clean. A hot humbucker can peak at a volt or more, and
+          twenty times that is far past what a 9 V op amp can swing. Some players want exactly that clipping; others want
+          more headroom.
+    predict:
+      ask: >
+        After the power section, the op amp's supply is {dc("vcc")|volts}. It rests at half that and can swing to within 1.3 V
+        of either rail. How high can the wave get above its resting point?
+      answer: dc("vcc") / 2 - 1.3
+      unit: volts
+      check: top()
+      agree: 0.03
+      explain: >
+        {dc("vcc")|volts} ÷ 2 − 1.3 V is {answer|volts}, and the simulated wave flattens at {check|volts}.
+
+  - id: protect
+    nav: Protection
+    title: The diode that saves your pedal
+    parts: [DP]
+    controls: [SUPPLY]
+    set: { BAT: 9, GAIN: 0.5, IN: 1, RGTR: 1, RQ: 1G, RINJ: 1G }
+    lead: >
+      Plug in an adapter with the wrong polarity and current tries to flow backwards through everything, which can destroy
+      the op amp. Most pedals put a diode in the way. It lets current through the right way only.
+    now: The {BAT|volts} supply arrives at the op amp as {dc("vcc")|volts}.
+    engineer:
+      - title: What it costs
+        text: >
+          A silicon diode always takes a little over half a volt to conduct, and that comes straight off the supply, so a
+          little off the headroom. Some designs put the diode across the supply instead, where a backwards adapter just
+          shorts through it and nothing is lost the right way round; others use a transistor that drops almost nothing.
+    predict:
+      ask: The diode drops about 0.6 V. What does the op amp get from a 9 V supply?
+      answer: 9 - 0.6
+      unit: volts
+      check: dc("vcc")
+      agree: 0.02
+      explain: >
+        9 − 0.6 = {answer|volts}. The simulated op amp gets {check|volts}; the filter resistor after the diode takes a few
+        millivolts more.
+
+  - id: eighteen
+    nav: 18 V
+    title: Doubling the supply
+    parts: [BAT, U1]
+    controls: [SUPPLY, GAIN]
+    tone: 200
+    set: { BAT: 18, GAIN: 1, IN: 1, RGTR: 1, RQ: 1G, RINJ: 1G }
+    compare: { labels: [Your setting, 9 V], settings: { BAT: 9 } }
+    real: true
+    lead: >
+      Many pedals can take 18 V, from an adapter or two batteries in series. The op amp now rests at about 9 V and can swing
+      much further before it clips.
+    now: >
+      The boosted tone swings {top()|volts}, clean, with room to spare. On 9 V the same tone flattens at
+      {top("compare")|volts}.
+    try: Switch between 18 V and 9 V on the riff. On 18 V the same boost stays clean; on 9 V it crunches. Then try a tired battery.
+    engineer:
+      - title: More than double
+        text: >
+          The headroom rule takes 1.3 V off each side and the diode takes 0.6 V, so those fixed losses hurt a 9 V pedal more.
+          Going to 18 V more than doubles the clean swing: about {db(((18 - 0.6) / 2 - 1.3) / ((9 - 0.6) / 2 - 1.3))|db} more
+          headroom.
+      - title: Not every pedal benefits
+        text: >
+          A pedal whose sound comes from diodes, like the RAT or the Tube Screamer, clips at the diodes long before the op amp
+          runs out, so 18 V changes it far less. It matters most for clean boosts, buffers, and anything meant to stay clean.
+          And check the parts: some chips and capacitors are only rated for 9 V.
+    predict:
+      ask: >
+        On 18 V, after the diode's 0.6 V, where does the op amp's output rest? (It sits halfway up its supply.)
+      answer: (18 - 0.6) / 2
+      unit: volts
+      check: dc("o")
+      agree: 0.02
+      explain: >
+        (18 − 0.6) ÷ 2 = {answer|volts}, and the simulated output rests at {check|volts}. Take 1.3 V off for the op amp's limit
+        and it can swing {(18 - 0.6) / 2 - 1.3|volts} each way, against {(9 - 0.6) / 2 - 1.3|volts} on 9 V.
+
+  - id: filter
+    nav: Hum filter
+    title: Keeping hum out
+    parts: [RFP, CFP, DP]
+    controls: [CFP]
+    curve: { min: -80, max: 0 }
+    set: { BAT: 9, GAIN: 1, RGTR: 1G, RQ: 1, RINJ: 1, CFP: 100u }
+    compare: { labels: [Your setting, A tiny filter capacitor], settings: { CFP: 1u } }
+    lead: >
+      A cheap adapter's output isn't steady. It wobbles at 120 Hz, twice the mains frequency in North America, and that hum
+      would ride straight into the signal. The switches now put the input onto the power instead of the guitar, so the curve
+      shows how much of the noise on the power reaches the pedal's output.
+    now: >
+      At 120 Hz, {ratio(120, "vcc") / ratio(120, "a")|pct} of the wobble on the supply gets past the filter, and the output
+      carries it {db(ratio(120) / ratio(120, "a"))|dbabs} quieter than the supply.
+    try: Shrink the filter capacitor and watch the hum at the low end of the curve rise. On the riff, the guitar now stands in for the noise.
+    engineer:
+      - title: A filter you've met
+        text: >
+          The resistor and capacitor are the same first-order treble cut as lesson 4, just with nothing but noise to pass. Its
+          corner is far below any pitch, so it passes the steady supply and holds back everything that wiggles.
+      - title: A diode is a resistor too
+        text: >
+          For small wiggles, a diode carrying a current I acts like a resistance of about 45 mV ÷ I. Here the reference
+          divider draws {dc("vcc") / (RV1 + RV2)|ma}, so the diode adds about {0.045 * (RV1 + RV2) / dc("vcc")|ohms} to the filter
+          resistor, more than doubling it.
+    predict:
+      ask: >
+        The filter is {RFP|ohms} plus the diode's {0.045 * (RV1 + RV2) / dc("vcc")|ohms}, feeding {CFP|farads}. At 120 Hz, what
+        fraction of the wobble gets through? (A first-order filter passes 1 ÷ √(1 + (2π × f × R × C)²).)
+      answer: 1 / sqrt(1 + (2 * pi * 120 * (RFP + 0.045 * (RV1 + RV2) / dc("vcc")) * CFP) ^ 2)
+      unit: pct
+      check: ratio(120, "vcc") / ratio(120, "a")
+      agree: 0.03
+      explain: >
+        {answer|pct}. The simulation lets {check|pct} through. Leave out the diode and you'd say
+        {1 / sqrt(1 + (2 * pi * 120 * RFP * CFP) ^ 2)|pct}, twice as much.
+
+  - id: reference
+    nav: Reference
+    title: A quiet place to stand
+    parts: [RV1, RV2, CV]
+    controls: [CV]
+    curve: { min: -80, max: 0 }
+    set: { BAT: 9, GAIN: 1, RGTR: 1G, RQ: 1, RINJ: 1, CFP: 100u, CV: 10u }
+    compare: { labels: [Your setting, A tiny reference capacitor], settings: { CV: 100n } }
+    lead: >
+      The signal rides on the half-supply reference, so any hum that gets onto the reference ends up in the signal. A
+      capacitor on the reference keeps it steadier than the supply itself.
+    now: >
+      At 120 Hz the reference carries {ratio(120, "vref") / ratio(120, "vcc")|pct} of the supply's wobble, and the output ends
+      up {db(ratio(120) / ratio(120, "a"))|dbabs} below the noise on the adapter.
+    try: Shrink the reference capacitor and watch the hum come through. This is the part that gets left out of cheap designs.
+    engineer:
+      - title: Two filters in a row
+        text: >
+          The divider halves the supply's wobble, and the capacitor with the divider's two resistors in parallel makes another
+          treble cut. Because both filters are in a row, their effects multiply: the hum at the output is the product of the two.
+    predict:
+      ask: >
+        The divider halves the wobble, then {CV|farads} with {RV1|ohms} and {RV2|ohms} in parallel filters it. Well above the corner,
+        a first-order filter passes about 1 ÷ (2π × f × R × C). What fraction of the supply's 120 Hz wobble reaches the reference?
+      answer: 0.5 / (2 * pi * 120 * par(RV1, RV2) * CV)
+      unit: pct
+      check: ratio(120, "vref") / ratio(120, "vcc")
+      agree: 0.03
+      explain: >
+        Half of 1 ÷ (2π × 120 × {par(RV1, RV2)|ohms} × {CV|farads}) is {answer|pct}. The simulation gives {check|pct}.
+
+  - id: design
+    nav: Design
+    title: Power a pedal properly
+    free: true
+    controls: [SUPPLY, GAIN, MODE, CFP, CV]
+    compare: { labels: [Your setting, Stock], stock: true }
+    lead: Choose the supply, the boost, and how well the power is cleaned up.
+    now: >
+      The op amp gets {dc("vcc")|volts}, so it can swing about {dc("vcc") / 2 - 1.3|volts} each way, and the boost is {gain(1000)|db}.
+    try: Find the most gain that stays clean on 9 V. Then switch to 18 V and find it again.
+
+drawing:
+  size: [800, 530]
+  wires:
+    - [40, 90, 40, 60, 60, 60]
+    - [110, 60, 150, 60]
+    - [200, 60, 220, 60]
+    - [280, 60, 480, 60]
+    - [400, 120, 460, 120, 460, 130]
+    - [130, 235, 130, 225]
+    - [130, 170, 130, 60]
+    - [40, 320, 40, 290, 200, 290]
+    - [250, 290, 275, 290]
+    - [315, 290, 390, 290]
+    - [390, 330, 370, 330, 370, 400]
+    - [495, 310, 600, 310]
+    - [520, 310, 520, 400, 500, 400]
+    - [420, 400, 370, 400]
+    - [650, 310, 700, 310, 700, 330]
+    - [700, 310, 740, 310]
+  dots: [[130, 60], [320, 60], [400, 60], [400, 120], [130, 290], [265, 290], [350, 290], [520, 310], [370, 400], [700, 310]]
+  grounds: [[40, 150], [320, 130], [400, 190], [460, 190], [40, 380], [265, 360], [700, 400]]
+  text:
+    - [486, 65, "+V to the op amp", start]
+    - [468, 116, "Vref", start]
+    - [350, 368, "Vref", middle]
+    - [370, 518, "Vref", middle]
+    - [746, 315, "Out", start]
+  parts:
+    BAT: { from: [40, 90], to: [40, 150], short: Supply, label: [26, 0, start] }
+    RBAT: { from: [60, 60], to: [110, 60], short: "Own R" }
+    DP: { from: [150, 60], to: [200, 60], short: Protect }
+    RFP: { from: [220, 60], to: [280, 60], short: RFP }
+    CFP: { from: [320, 60], to: [320, 130], short: CFP, label: [-14, 0, end] }
+    RV1: { from: [400, 60], to: [400, 120], short: RV1, label: [-14, 0, end] }
+    RV2: { from: [400, 120], to: [400, 190], short: RV2, label: [-14, 0, end] }
+    CV: { from: [460, 130], to: [460, 190], short: CV, label: [14, 0, start] }
+    IN: { from: [40, 320], to: [40, 380], short: Input, label: [26, 0, start] }
+    RINJ: { from: [130, 290], to: [130, 235], short: "Noise sw", label: [-14, 0, end] }
+    CINJ: { from: [130, 225], to: [130, 170], short: Couple, label: [-14, 0, end] }
+    RGTR: { from: [200, 290], to: [250, 290], short: "Guitar sw" }
+    RQ: { from: [265, 290], to: [265, 360], short: Quiet, label: [-14, 0, end] }
+    CIN: { from: [275, 290], to: [315, 290], short: In }
+    RB: { from: [350, 290], to: [350, 350], short: RB, label: [-12, 0, end] }
+    U1: { at: [440, 310], short: "Op amp", flip: True }
+    GAIN: { from: [500, 400], to: [420, 400], short: Gain, label: [0, 32, middle], wiper: { side: up, reach: 376, then: [[400, 376], [400, 400]] } }
+    RG: { from: [370, 400], to: [370, 450], short: RG, label: [-14, 0, end] }
+    CG: { from: [370, 450], to: [370, 500], short: CG, label: [-14, 0, end] }
+    COUT: { from: [600, 310], to: [650, 310], short: Out }
+    RL: { from: [700, 330], to: [700, 400], short: Next, label: [14, 0, start] }

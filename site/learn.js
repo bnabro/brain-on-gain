@@ -265,7 +265,7 @@ function drawSpectrum() { // the wave a steady tone comes out as, and its harmon
 }
 function drawCurve() {
   if (tones()) return drawSpectrum();
-  const W = 600, H = 230, x0 = 44, x1 = W - 10, y0 = 12, y1 = H - 30, lo = lesson.curve?.min ?? -30, hi = lesson.curve?.max ?? 10;
+  const W = 600, H = 230, x0 = 44, x1 = W - 10, y0 = 12, y1 = H - 30, range = current().curve ?? lesson.curve, lo = range?.min ?? -30, hi = range?.max ?? 10;
   const X = (f) => x0 + (x1 - x0) * Math.log(f / FREQS[0]) / Math.log(FREQS[FREQS.length - 1] / FREQS[0]);
   const Yv = (d) => y0 + (y1 - y0) * (hi - Math.max(lo, Math.min(hi, d))) / (hi - lo);
   const path = (g) => "M" + FREQS.map((f, i) => `${X(f).toFixed(1)} ${Yv(20 * Math.log10(g[i])).toFixed(1)}`).join("L");

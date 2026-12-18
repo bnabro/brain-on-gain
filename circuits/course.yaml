@@ -24,8 +24,7 @@ lessons:
     kind: analysis
   - lesson: rat
     kind: circuit
-  - title: Headroom and power
-    summary: 9 V versus 18 V, and what a pedal's power section does.
+  - lesson: power
     kind: analysis
   - title: Design your own pedal
     summary: Vet a design in the simulator before you build it.
