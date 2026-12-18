@@ -5,6 +5,7 @@
 # guitar's signal is there (times, at 1 kHz). tests/test_repair.py holds both to the simulator,
 # so what the explanation says is what the learner measures.
 title: Fix the clean boost
+noun: boost                     # what's on the bench: "Boost 2 of 6", "Next boost"
 summary: >
   Six broken boosts come in, one at a time. Measure with the probe, listen along the signal path,
   compare with what a working one reads, and replace the part that failed.

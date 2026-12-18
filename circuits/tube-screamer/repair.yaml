@@ -1,0 +1,107 @@
+# The repair bench for the Tube Screamer. Op amps sit at half the battery voltage, and so does
+# almost everything around them, so the DC meter says little here: these faults are found by
+# tracing the signal. Faults and readings work as in clean-boost/repair.yaml; `accept:` lists
+# other parts whose replacement also fixes it (U1 and U2 are two halves of one chip).
+title: Fix the Tube Screamer
+noun: Tube Screamer
+summary: >
+  Op amp pedals sit at half the battery voltage nearly everywhere, so the meter shows little. Six
+  broken Tube Screamers: trace the signal through each stage to find where it goes wrong.
+intro: >
+  Probe a few points and you'll see 4.5 volts almost everywhere: the op amps and everything
+  around them rest at half the battery. That makes the DC meter nearly useless for most faults,
+  so the skill here is signal tracing. Start at the input, and probe and listen your way stage by
+  stage: into the first op amp, out of it, through the tone circuit, into the second, and out.
+  The fault is where the signal stops looking like a working one.
+
+reference:
+  - { pin: BAT.0, name: "Battery +" }
+  - { pin: BIAS.0, name: "4.5 V reference" }
+  - { pin: U1.plus, name: "U1 + input" }
+  - { pin: U1.out, name: "U1 output" }
+  - { pin: U2.plus, name: "U2 + input (tone circuit)" }
+  - { pin: U2.out, name: "U2 output" }
+
+faults:
+  - part: CIN
+    fault: open
+    shows: { U1.plus: 4.5, U1.out: 4.5 }
+    signal: { U1.plus: 0 }
+    complaint: Nothing at all when it's switched on. Bypassed, the guitar sounds fine.
+    hint: Every point reads 4.5 volts, as it should. So does the guitar's signal reach U1's + input?
+    explain: >
+      The input capacitor had broken open, so the guitar never reached the first op amp. Every DC
+      reading is right, because the bias resistor RB holds U1's input at 4.5 volts whether or not
+      CIN is there. In a pedal like this, start signal tracing at the very first stage: it's the
+      quickest fault to rule out, and the easiest to miss.
+
+  - part: U1
+    fault: open
+    accept: [U2]
+    shows: { U1.out: 4.5 }
+    signal: { U1.plus: 1.0, U1.out: 0 }
+    complaint: It died the moment I plugged in a different power supply.
+    hint: >
+      The guitar reaches U1's + input, at full size. Does anything come out of U1? If the signal
+      goes in and nothing comes out, what's left to blame?
+    explain: >
+      The op amp chip was dead: the classic result of a power supply wired the wrong way round. The
+      signal reaches U1's input, and nothing comes out. Here the meter can't see it, because R7 and
+      R8 hold U1's output at 4.5 volts anyway (a dead chip on a real bench often sits stuck at 0 or
+      9 volts instead). U1 and U2 are the two halves of one JRC4558 chip, so either replacement
+      counts: you'd swap the whole chip, ideally fitting a socket while you're there.
+
+  - part: R7
+    fault: open
+    signal: { R7.0: 51, R7.1: 0 }
+    complaint: It went silent after I dropped it off the amp.
+    hint: >
+      The first stage is working: the signal is about fifty times bigger at U1's output. Follow it
+      towards the tone circuit. Where does it disappear?
+    explain: >
+      R7 had cracked, probably from the fall. The first op amp is working perfectly, putting out
+      about fifty times the guitar's signal, but on the far side of R7 there's nothing. A resistor
+      with signal on one end and none on the other, when nothing else there is shorting it out,
+      has gone open.
+
+  - part: C5
+    fault: short
+    shows: { U2.plus: 0, U2.out: 1.27 }
+    complaint: Dead. And now the Tone knob crackles when I turn it.
+    hint: >
+      Almost everything here should read 4.5 volts. Probe the tone circuit and the second op amp.
+      What reads 0, and what connects that point to ground?
+    explain: >
+      C5 had shorted, pulling U2's + input, which should sit at 4.5 volts, straight down to 0. With
+      its input at the bottom rail, U2's output sits stuck near 1.3 volts and can't pass the
+      signal. The Tone knob now has DC across it, which is what made it crackle. In an op amp
+      pedal, any point that isn't at the reference voltage is a strong clue: look at what joins it
+      to ground or to the battery.
+
+  - part: R11
+    fault: open
+    shows: { U2.out: 3.0 }
+    signal: { U2.out: 82000 }
+    complaint: Suddenly much louder, really harsh and fizzy, and the Tone knob barely does anything.
+    hint: >
+      U2's output isn't at 4.5 volts, and its signal is enormous. An op amp's feedback is what
+      keeps its gain down. Which part feeds U2's output back to its input?
+    explain: >
+      R11, U2's feedback resistor, had broken open. Without feedback, an op amp amplifies by as
+      much as it possibly can: tens of thousands of times instead of about once. Its output drifts
+      off 4.5 volts and slams into its limits on every note, which is the harsh, fizzy sound. Too
+      much gain from a stage that should be gentle almost always means its feedback path is broken.
+
+  - part: C7
+    fault: open
+    shows: { U2.out: 4.5 }
+    signal: { C7.0: 30.6, C7.1: 0 }
+    complaint: Silent again. Everything inside looks fine.
+    hint: >
+      Both op amps are working, and there's plenty of signal at U2's output. Keep going: is it
+      still there after the last part before the output jack?
+    explain: >
+      The output capacitor had broken open. The whole pedal is working, with a strong signal at
+      U2's output, but none gets through C7 to the jack. With six faults behind you, notice the
+      pattern: signal tracing from input to output finds every one of these, and it never needs
+      you to guess.

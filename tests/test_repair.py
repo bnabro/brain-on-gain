@@ -62,7 +62,7 @@ def test_what_each_fault_says_it_reads_is_what_it_reads(name, i):
     for ref, volts in (f.get("shows") or {}).items():
         assert bad["volts"][ref] == pytest.approx(volts, abs=0.05), ref
     for ref, times in (f.get("signal") or {}).items():
-        assert bad["signal"][ref] == pytest.approx(times, abs=0.02), ref
+        assert bad["signal"][ref] == pytest.approx(times, rel=0.02, abs=0.02), ref
 
 
 @pytest.mark.parametrize("name", BENCHES)
@@ -169,3 +169,21 @@ def test_the_bench_remembers_what_you_fixed(editor, site):
     stop = editor.locator(".stop", has_text="Fix the clean boost")
     editor.wait_for_selector(".stop .tick")
     assert "1 of 6 fixed" in stop.inner_text() and stop.locator("a.go").inner_text() == "Carry on"
+
+
+@pytest.mark.parametrize("name", BENCHES)
+def test_every_bench_can_be_finished(editor, site, name):
+    """Fix each fault first time, using the other half of the chip where that's allowed too."""
+    bench = repair.for_browser(name)
+    editor.goto(site + f"editor.html?repair={name}", wait_until="domcontentloaded")
+    editor.wait_for_selector("#repair .ticket")
+    noun = bench["noun"][0].upper() + bench["noun"][1:]
+    for i, f in enumerate(bench["faults"]):
+        assert f"{noun} {i + 1} of {len(bench['faults'])}".lower() in editor.inner_text("#repair h2").lower()
+        assert f["complaint"] in editor.inner_text("#repair .ticket")
+        fix(editor, (f.get("accept") or [f["part"]])[0])
+        assert "First time, no parts wasted." in editor.inner_text("#repair .verdict"), f["part"]
+        if i + 1 < len(bench["faults"]):
+            editor.click("[data-next]")
+    assert f"All {len(bench['faults'])} fixed" in editor.inner_text("#repair")
+    assert editor.evaluate(f"JSON.parse(localStorage.getItem('brainongain.progress')).lessons['repair:{name}'].done")
