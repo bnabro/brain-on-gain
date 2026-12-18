@@ -60,9 +60,11 @@
         const share = taper(p.taper, v(id)), track = (settings && settings[id + ".track"]) || p.value;
         if (a !== b) R.push([a, b, Math.max(track * share, SMALLEST_OHMS)]); // a pot with its wiper tied to one end
         if (b !== c) R.push([b, c, Math.max(track * (1 - share), SMALLEST_OHMS)]); // is a single variable resistor
-      } else if (p.kind === "diode") diode(id, a, b, p.model);
+      } else if (p.kind === "diode") diode(id, a, b, (settings && doc.diodes?.[settings[id + ".model"]]) || p.model);
       else if (p.kind === "transistor") { // Ebers-Moll, the same model engine/circuit.py writes for ngspice
-        const m = p.model, c = p.pins.collector, e = p.pins.emitter, j = { is: m.is, n: m.nf || 1 };
+        const swap = settings && settings[id + ".model"], m = (swap && doc.transistors?.[swap]) || p.model;
+        if (swap && !doc.transistors?.[swap]) throw Error(`${id}: no transistor model ${swap}`);
+        const c = p.pins.collector, e = p.pins.emitter, j = { is: m.is, n: m.nf || 1 };
         let base = p.pins.base;
         if (m.rb > 0) { base = id + ".base"; R.push([p.pins.base, base, m.rb]); }
         const law = diodeLaw(j), limit = diodeLimit(j), back = diodeLaw({ is: m.is, n: m.nr || 1 }), backLimit = diodeLimit({ is: m.is, n: m.nr || 1 });
@@ -209,17 +211,21 @@
         worst = Math.max(worst, Math.abs(next - v[k]));
         v[k] = next;
       }
-      if (worst < 1e-5) break;
+      if (worst < 1e-5) { for (let k = 0; k < K; k++) laws[k](v[k], cur, slope, k); return true; }
     }
     for (let k = 0; k < K; k++) laws[k](v[k], cur, slope, k);
+    return false;
   }
 
   /* The same, faster, for stepping through sound. Parts idle in the last step stay out of Newton's
      equations; their currents are held, and they're checked once at the end. If one has woken up
-     (a diode starts conducting, an op amp hits a limit), it joins and the step is solved again. */
+     (a diode starts conducting, an op amp hits a limit), it joins and the step is solved again.
+     Returns false if it couldn't settle, so the caller can solve every junction together instead. */
   function step(net, F, m, base, v, cur, slope, work) {
     const K = net.N.length, off = m - K, { J, d, laws, limits, self, on, fixed, act } = work;
+    let settled = false;
     for (let attempt = 0; attempt < K + 1; attempt++) {
+      let converged = false;
       let n = 0;
       for (let k = 0; k < K; k++) if (on[k]) act[n++] = k; // idle parts keep the current from their last check
       for (let i = 0; i < n; i++) { // everything pushing on an active part except the active currents
@@ -249,8 +255,10 @@
         let worst = 0;
         for (let k = n - 1; k >= 0; k--) { let s = d[k]; for (let c = k + 1; c < n; c++) s -= J[k * n + c] * d[c]; d[k] = s / J[k * n + k]; }
         for (let i = 0; i < n; i++) { const k = act[i], next = limits[k](v[k] - d[i], v[k]); worst = Math.max(worst, Math.abs(next - v[k])); v[k] = next; }
-        if (worst < 1e-6) break;
+        if (worst < 1e-6) { converged = true; break; }
       }
+      if (!n) converged = true;
+      if (!converged) return false;
       for (let i = 0; i < n; i++) laws[act[i]](v[act[i]], cur, slope, act[i]);
       // where the idle parts ended up, and whether any of them woke up
       let woke = false;
@@ -264,14 +272,16 @@
         laws[k](v[k], cur, slope, k);
         if (Math.abs(slope[k] * self[k]) > 1e-6) { on[k] = 1; woke = true; }
       }
-      if (!woke) break;
+      if (!woke) { settled = true; break; }
     }
+    if (!settled) return false;
     for (let k = 0; k < K; k++) if (on[k] && Math.abs(slope[k] * self[k]) < 1e-7) on[k] = 0; // gone quiet: drop it next step
+    return true;
   }
 
   const scratch = (net, W) => {
     const K = net.N.length, off = W.length ? W[0].length - K : 0;
-    return { J: new Float64Array(K * K), r: new Float64Array(K), d: new Float64Array(K), act: new Int32Array(K), iterations: 0,
+    return { J: new Float64Array(K * K), r: new Float64Array(K), d: new Float64Array(K), act: new Int32Array(K), iterations: 0, fallbacks: 0, split: 0, unsettled: 0,
              on: new Uint8Array(K), fixed: new Float64Array(K),
              laws: net.N.map((e) => e.law), limits: net.N.map((e) => e.limit),
              // how strongly each junction's current moves any junction's voltage (a transistor's
@@ -341,6 +351,24 @@
     const net = pieces(doc, settings), h = 1 / (rate * over), points = [doc.output, ...watch];
     const op = settle(net, points);
     const { W, K, nc } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points, (l) => (1.5 * l) / h, (l) => l / h), rows = W.length, m = W[0].length;
+    // For the rare step that won't settle: the same circuit, stepped eight times finer with backward
+    // Euler (simpler and very stable). Built only if it's ever needed.
+    const SPLIT = 8, hs = h / SPLIT;
+    let fine = null;
+    const fineStep = (x0, x1, out) => {
+      fine ??= reduce(net, (c) => c / hs, (c) => c / hs, points, (l) => l / hs, (l) => l / hs).W;
+      const mem = L.slice(), b = new Float64Array(rows);
+      let ok = true;
+      for (let s = 1; s <= SPLIT; s++) {
+        const xin = x0 + ((x1 - x0) * s) / SPLIT;
+        for (let j = 0; j < rows; j++) { const row = fine[j]; let t = row[0] + row[1] * xin; for (let c = 0; c < nc; c++) t += row[2 + c] * mem[c]; b[j] = t; }
+        if (K && !newton(net, fine, b, v, cur, slope, 0.1, 300, work)) ok = false;
+        for (let j = 0; j < rows; j++) { const row = fine[j]; let t = b[j]; for (let k = 0; k < K; k++) t += row[m - K + k] * cur[k]; out[j] = t; }
+        for (let c = 0; c < nc; c++) mem[c] = out[K + c];
+      }
+      return ok;
+    };
+    const fineOut = new Float64Array(rows);
     const L = op.y.slice(K, K + nc), B = L.slice(), hist = new Float64Array(nc);
     const v = Float64Array.from(op.v), was = Float64Array.from(op.v), cur = new Float64Array(K), slope = new Float64Array(K), base = new Float64Array(rows);
     const inputId = Object.keys(doc.parts).find((id) => doc.parts[id].kind === "input"), level = (settings && settings[inputId]) ?? 1;
@@ -360,7 +388,24 @@
       }
       if (K) {
         for (let k = 0; k < K; k++) { const now = v[k]; v[k] = 2 * now - was[k]; was[k] = now; } // start from where it's heading
-        step(net, F, m, base, v, cur, slope, work);
+        if (!step(net, F, m, base, v, cur, slope, work)) {
+          // A hard step (a transistor slamming fully on, say). Start again from the last good answer and
+          // solve every junction together; if even that won't settle, take the step in eight smaller ones.
+          work.fallbacks++;
+          v.set(was);
+          let done = newton(net, W, base, v, cur, slope, 0.1, 300, work);
+          if (!done) {
+            v.set(was);
+            work.split++;
+            if (!fineStep(t ? vin[t - 1] : vin[0], x, fineOut)) work.unsettled++;
+          }
+          for (let k = 0; k < K; k++) work.on[k] = Math.abs(slope[k] * work.self[k]) > 1e-6 ? 1 : 0;
+          if (!done) { // the finer steps have already worked out every voltage
+            for (let j = K; j < rows; j++) if (j < K + nc) L[j - K] = fineOut[j]; else outs[j - K - nc][t] = fineOut[j];
+            for (let i = 0; i < rails.length; i++) if (cur[rails[i]] > 1e-6) railed++;
+            continue;
+          }
+        }
       }
       for (let j = K, at = K * m + m - K; j < rows; j++, at += m) {
         let s = base[j];
@@ -370,7 +415,7 @@
       for (let i = 0; i < rails.length; i++) if (cur[rails[i]] > 1e-6) railed++;
     }
     const back = (x) => (resample ? resample.down(x) : Float32Array.from(x));
-    return { out: back(outs[0]), watched: Object.fromEntries(watch.map((w, k) => [w, back(outs[k + 1])])), withinRails: railed === 0, iterations: work.iterations / N };
+    return { out: back(outs[0]), watched: Object.fromEntries(watch.map((w, k) => [w, back(outs[k + 1])])), withinRails: railed === 0, iterations: work.iterations / N, fallbacks: work.fallbacks, split: work.split, unsettled: work.unsettled };
   }
 
   // The voltage at every point with no signal: where the circuit sits at rest (its bias).

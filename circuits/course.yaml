@@ -13,8 +13,7 @@ lessons:
   - title: Reading a frequency curve
     summary: Corner frequencies, decibels, and the plots engineers use.
     kind: analysis
-  - title: A two-transistor fuzz
-    summary: Feedback, germanium versus silicon, and why fuzz cleans up with your volume knob.
+  - lesson: fuzz
     kind: circuit
   - title: Impedance and buffers
     summary: Why fuzz is picky about what comes before it. True bypass versus buffered.

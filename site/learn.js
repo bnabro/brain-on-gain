@@ -19,6 +19,7 @@ function stockSettings() {
     if (p.kind === "pot") { s[pid] = p.position; s[pid + ".track"] = p.value; }
     else if (p.kind === "input") s[pid] = 1;
     else if ("value" in p && p.kind !== "opamp" && p.kind !== "diode") s[pid] = p.value;
+    if (p.kind === "transistor" || p.kind === "diode") s[pid + ".model"] = p.model.name;
   }
   return s;
 }
@@ -164,7 +165,7 @@ function valueText(pid) {
   if (p.kind === "resistor") return F.ohms(v);
   if (p.kind === "capacitor") return F.farads(v);
   if (p.kind === "inductor") return F.henries(v);
-  if (p.kind === "transistor") return p.model.type === "pnp" ? "PNP" : "NPN";
+  if (p.kind === "transistor") { const m = doc.transistors?.[values[pid + ".model"]] || p.model; return m.short || m.type?.toUpperCase() || ""; }
   return "";
 }
 function drawCircuit() {
@@ -227,7 +228,13 @@ function drawCurve() {
 }
 
 // ---------- the panel ----------
+function choice(pid) { // buttons that each set several things at once
+  const c = lesson.controls[pid], on = (set) => Object.entries(set).every(([k, v]) => values[k] === v);
+  return `<div class="ctl"><p class="top"><span>${c.label}</span></p><span class="group" role="group" aria-label="${c.label}">` +
+    c.choices.map(([label, set], i) => `<button data-choice="${pid}" data-index="${i}" aria-pressed="${on(set)}">${label}</button>`).join("") + `</span></div>`;
+}
 function control(pid) {
+  if (lesson.controls[pid].choices) return choice(pid);
   const c = lesson.controls[pid], v = values[pid], name = c.label || (doc.parts[pid]?.knob?.label ?? doc.parts[pid]?.name ?? pid), show = (x) => (F[c.show] || F.n)(x * (c.scale ?? 1));
   const pos = c.log ? Math.log(v / c.min) / Math.log(c.max / c.min) : (v - c.min) / (c.max - c.min), dom = pid.replace(".", "-");
   return `<div class="ctl"><label class="top" for="c-${dom}"><span>${name}</span><output id="o-${dom}">${show(v)}</output></label>
@@ -306,6 +313,7 @@ document.addEventListener("click", (e) => {
   if (t.id === "play") play();
   else if (t.dataset.step) go(+t.dataset.step);
   else if (t.dataset.depth) setDepth(t.dataset.depth);
+  else if (t.dataset.choice) { Object.assign(values, lesson.controls[t.dataset.choice].choices[+t.dataset.index][1]); drawPanel(); update(); }
   else if (t.id === "go-engineer") { setDepth("engineer"); $("panel").scrollIntoView({ behavior: "smooth" }); }
   else if (t.dataset.riff) { riff = t.dataset.riff; for (const k in live) fade(live[k], ctx.currentTime); live = {}; delete result.with; delete result.without; if (on) say("Loading the riff…"); update(); }
   else if (t.dataset.side) { side = t.dataset.side; mix(); drawPlayer(); }

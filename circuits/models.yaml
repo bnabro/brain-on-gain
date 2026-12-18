@@ -38,6 +38,7 @@ diode:
 # ngspice also varies it with voltage. These are simplified, generic models.
 transistor:
   small-npn:
+    short: NPN
     about: A general-purpose small silicon NPN transistor, like a 2N3904.
     type: npn
     is: 6.7e-15     # saturation current, amps
@@ -46,3 +47,27 @@ transistor:
     rb: 10          # base resistance, ohms
     cje: 4.5e-12    # base-emitter capacitance
     cjc: 3.6e-12    # base-collector capacitance
+  silicon-npn:
+    short: silicon
+    about: A small silicon NPN with a current gain around 150, the range fuzz builders tend to pick.
+    type: npn
+    is: 1.0e-14
+    bf: 150
+    br: 2
+    rb: 20
+    cje: 8.0e-12
+    cjc: 4.0e-12
+  germanium-npn:
+    short: germanium
+    about: >
+      A germanium NPN. It turns on at a much lower voltage than silicon, around 0.2 V, with a softer
+      knee. Most vintage fuzzes used germanium PNPs; this simplified model leaves out the leakage
+      current that makes real germanium so variable.
+    type: npn
+    is: 1.0e-6
+    nf: 1.2
+    bf: 90
+    br: 4
+    rb: 60
+    cje: 30.0e-12
+    cjc: 20.0e-12

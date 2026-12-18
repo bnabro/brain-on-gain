@@ -161,6 +161,10 @@ LESSONS = sorted(p.parent.name for p in (ROOT / "circuits").glob("*/lesson.yaml"
 @pytest.mark.parametrize("lesson", LESSONS)
 @pytest.mark.parametrize("depth", ("player", "engineer"))
 def test_every_lesson_step_makes_sound(page, site, lesson, depth):
+    errors = []  # a broken drawing or formula shows up here, even when the sound is fine
+    page.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errors.append(m.text))
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("response", lambda r: r.status >= 400 and not r.url.endswith("favicon.ico") and errors.append(f"{r.status} {r.url}"))
     page.goto(site + f"learn.html?lesson={lesson}", wait_until="domcontentloaded")
     page.click(f"#depth-{depth}")
     page.click("#play")
@@ -171,6 +175,7 @@ def test_every_lesson_step_makes_sound(page, site, lesson, depth):
             page.click("#ab-without")
             hear(page, f"{lesson} ({depth}), {step}, compared")
             page.click("#ab-with")
+    assert not errors, f"{lesson} ({depth}): {errors[:3]}"
 
 
 def test_engineer_questions_are_checked_by_the_simulator(page, site):

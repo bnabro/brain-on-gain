@@ -82,6 +82,7 @@
       gain: (f, node) => 20 * Math.log10(at(settings, f, node)),     // the same in dB
       dc: (node) => (rest ??= C.operating(doc, settings))[node] ?? 0, // the voltage at a point with no signal
       change: (f) => 20 * Math.log10(at(settings, f) / at(compare || settings, f)), // dB against the comparison
+      compared: (f, node) => at(compare || settings, f, node),       // ratio(f, node) in the comparison setting
       swing: (id, a, b, f) => 20 * Math.log10(at({ ...settings, [id]: b }, f) / at({ ...settings, [id]: a }, f)),
       peak: () => { const g = sweep(); let k = 0; for (let j = 1; j < g.length; j++) if (g[j] > g[k]) k = j; return SWEEP[k]; },
       peakgain: () => 20 * Math.log10(Math.max(...sweep())),

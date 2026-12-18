@@ -99,6 +99,9 @@ The formulas can use part names and `sqrt`, `pi`, `par()` (resistors side by sid
 (optionally at a named point, like `ratio(1000, "c")`), `dc("c")` (a point's voltage at rest),
 `change(f)`, `swing()`, `peak()`, `peakgain()`, `corner()` and `bass()`. See `site/lessonkit.js`.
 
+Settings can also swap a part's model, like `Q1.model: silicon-npn`, and a control with
+`choices:` gives buttons that set several things at once (the fuzz lesson's germanium/silicon switch).
+
 Add it to `circuits/course.yaml` to put it on the map.
 
 ## Describing a circuit
