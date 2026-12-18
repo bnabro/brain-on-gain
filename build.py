@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import numpy as np
 from scipy.io import wavfile
 from engine import circuit
+from engine import lesson as lessons
 from engine.mix import finish
 from engine.render import INPUT_PEAK, RATE, dry, lesson, render
 from engine.sim import CIRCUITS, ROOT, WORK
@@ -63,8 +64,12 @@ def guided(dist):
             wavfile.write(dist / "audio" / f"{riff}_clip.wav", RATE, np.round(x * VOLT).astype("<i2"))
     for name in PAGES:
         (dist / "circuits" / f"{name}.json").write_text(json.dumps(circuit.for_browser(circuit.load(name))))
+    (dist / "lessons").mkdir()
+    for path in sorted(CIRCUITS.glob("*/lesson.yaml")):
+        (dist / "lessons" / f"{path.parent.name}.json").write_text(json.dumps(lessons.for_browser(path.parent.name), ensure_ascii=False))
+    (dist / "lessons" / "course.json").write_text(json.dumps(lessons.course(), ensure_ascii=False))
     stamp = (("{{COMMIT}}", version()), ("{{BUILT}}", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")))
-    for page in ("index.html", "tone.html"):
+    for page in ("index.html", "tone.html", "learn.html", "course.html"):
         text = (dist / page).read_text()
         for mark, value in stamp:
             assert mark in text

@@ -181,3 +181,46 @@ def test_tone_section_is_the_same_in_both_files():
         a, b = tone[pid], TS["parts"][pid]
         for key in ("kind", "value", "model", "position", "name", "why"):
             assert a.get(key) == b.get(key), f"{pid} {key} differs between ts-tone and tube-screamer"
+
+
+GUITAR = circuit.load("guitar-knobs")
+GUITAR_SETTINGS = {  # coils, audio-taper knobs, and the cable together
+    "full_up": {"VOL": 1, "TONE": 1},
+    "volume_7": {"VOL": .7, "TONE": 1},
+    "tone_0": {"VOL": 1, "TONE": 0},
+    "both_half": {"VOL": .5, "TONE": .5, "CABLE": 1e-9},
+}
+
+
+@pytest.mark.parametrize("name", GUITAR_SETTINGS)
+def test_guitar_curve_matches_ngspice(name):
+    settings = GUITAR_SETTINGS[name]
+    f, v = run_text(circuit.netlist(GUITAR, settings), f"guitar_{name}", "ac dec 20 30 16k", ["v(jack)"])
+    want = abs(v)  # compared at ngspice's own frequencies: there's a resonant peak to land on exactly
+    got = browser({"doc": circuit.for_browser(GUITAR), "settings": settings, "freqs": list(f.real)})["gain"]
+    assert np.max(abs(db(got) - db(want))) < .05
+
+
+@pytest.mark.parametrize("name", ("full_up", "tone_0"))
+def test_guitar_sound_matches_ngspice(name):
+    x = dry("lead")[: int(.5 * RATE)]
+    WORK.mkdir(exist_ok=True)
+    up, step = resample_poly(x, OVER, 1), 1 / (RATE * OVER)
+    table = WORK / f"guitar_input_{name}.txt"
+    np.savetxt(table, np.c_[np.arange(len(up)) * step, up], fmt="%.8g")
+    source = (f'AIN %vd([IN+ IN-]) fin\n.model fin filesource (file="{table}" amploffset=[0] amplscale=[1] '
+              "timeoffset=0 timescale=1 timerelative=false amplstep=false)")
+    t, v = run_text(circuit.netlist(GUITAR, GUITAR_SETTINGS[name], source), f"guitar_sound_{name}",
+                    f"tran {step:.9g} {len(x) / RATE:.9g} 0 {step:.9g}", ["v(jack)"])
+    want = resample_poly(np.interp(np.arange(len(up)) * step, t, v), 1, OVER)
+    got = np.array(browser({"doc": circuit.for_browser(GUITAR), "settings": GUITAR_SETTINGS[name], "input": list(map(float, x))})["out"])
+    skip = int(.05 * RATE)
+    error = np.std(got[skip:] - want[skip:len(got)]) / np.std(want[skip:])
+    print(name, f"{error:.3%}")
+    assert error < .01
+
+
+def test_audio_taper_is_about_ten_percent_at_half_way():
+    assert circuit.taper("audio", .5) == pytest.approx(.0909, abs=1e-3)
+    assert circuit.taper("audio", 0) == 0 and circuit.taper("audio", 1) == 1
+    assert circuit.taper("linear", .3) == .3

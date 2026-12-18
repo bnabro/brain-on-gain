@@ -1,0 +1,39 @@
+# The course. Circuit lessons teach what each part does, at two depths: Player (plain words)
+# and Engineer (work it out, then check against the simulator). Analysis lessons are Engineer only.
+# `lesson:` names a folder in circuits/. Items without one are planned.
+
+lessons:
+  - lesson: guitar-knobs
+    kind: circuit
+  - title: Why long cables sound dull
+    summary: Pickups as coils, resonance, and what loads your guitar.
+    kind: analysis
+  - title: A one-transistor clean boost
+    summary: What a transistor does, how it's biased, and what headroom means.
+    kind: circuit
+  - title: Reading a frequency curve
+    summary: Corner frequencies, decibels, and the plots engineers use.
+    kind: analysis
+  - title: A two-transistor fuzz
+    summary: Feedback, germanium versus silicon, and why fuzz cleans up with your volume knob.
+    kind: circuit
+  - title: Impedance and buffers
+    summary: Why fuzz is picky about what comes before it. True bypass versus buffered.
+    kind: analysis
+  - title: The Tube Screamer style overdrive
+    summary: Op amps, soft clipping, and the famous mid hump.
+    kind: circuit
+    href: index.html
+    deeper: { title: Inside its tone knob, href: tone.html }
+  - title: "Harmonics: what clipping really adds"
+    summary: Seeing sound as a spectrum. Odd and even harmonics.
+    kind: analysis
+  - title: A RAT or Distortion+ style pedal
+    summary: Hard clipping to ground, compared with soft clipping in feedback.
+    kind: circuit
+  - title: Headroom and power
+    summary: 9 V versus 18 V, and what a pedal's power section does.
+    kind: analysis
+  - title: Design your own pedal
+    summary: Vet a design in the simulator before you build it.
+    kind: project

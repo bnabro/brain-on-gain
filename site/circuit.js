@@ -1,5 +1,6 @@
 /* Solves any circuit described by a circuit.yaml file (sent here as JSON by build.py).
-   Parts: resistors, capacitors, knobs (pots), batteries, fixed sources, one input, op amps and diodes.
+   Parts: resistors, capacitors, inductors (coils), knobs (pots), batteries, fixed sources, one input,
+   op amps and diodes.
    Settings: a part's id sets its value, or a knob's position from 0 to 1. "<knob>.track" sets a knob's track.
 
    This is nodal analysis, the same method ngspice uses: one equation per point in the circuit,
@@ -38,7 +39,7 @@
   // where v is the voltage between `p` and `m`.
   function pieces(doc, settings) {
     const v = (id) => (settings && id in settings ? settings[id] : doc.parts[id].kind === "pot" ? doc.parts[id].position : doc.parts[id].value);
-    const R = [], C = [], V = [], G = [], N = [], rails = [];
+    const R = [], C = [], L = [], V = [], G = [], N = [], rails = [];
     let input = null;
     const diode = (id, anode, cathode, m) => {
       let j = anode;
@@ -50,12 +51,13 @@
       const [a, b, c] = Array.isArray(p.pins) ? p.pins : [];
       if (p.kind === "resistor") R.push([a, b, v(id)]);
       else if (p.kind === "capacitor") C.push([a, b, v(id)]);
+      else if (p.kind === "inductor") L.push([a, b, v(id)]);
       else if (p.kind === "battery" || p.kind === "source") V.push([a, b, v(id)]);
       else if (p.kind === "input") { input = V.length; V.push([a, b, 0]); }
       else if (p.kind === "pot") { // a knob is two resistors that always add up to the track
-        const pos = v(id), track = (settings && settings[id + ".track"]) || p.value;
-        if (a !== b) R.push([a, b, Math.max(track * pos, SMALLEST_OHMS)]); // a pot with its wiper tied to one end
-        if (b !== c) R.push([b, c, Math.max(track * (1 - pos), SMALLEST_OHMS)]); // is a single variable resistor
+        const share = taper(p.taper, v(id)), track = (settings && settings[id + ".track"]) || p.value;
+        if (a !== b) R.push([a, b, Math.max(track * share, SMALLEST_OHMS)]); // a pot with its wiper tied to one end
+        if (b !== c) R.push([b, c, Math.max(track * (1 - share), SMALLEST_OHMS)]); // is a single variable resistor
       } else if (p.kind === "diode") diode(id, a, b, p.model);
       else if (p.kind === "opamp") { // same model as engine/circuit.py writes for ngspice
         const m = p.model, pin = p.pins, x = id + ".x", hi = id + ".hi", lo = id + ".lo";
@@ -73,15 +75,24 @@
         R.push([pin.out, GROUND, m.ro]);
       } else throw Error(`${id}: the browser can't solve a ${p.kind} yet`);
     }
-    const names = [...new Set([...R, ...C, ...V].flatMap((e) => [e[0], e[1]]).concat(G.flatMap((g) => g.slice(0, 4)), N.flatMap((n) => [n.p, n.m, n.from, n.to])))].filter((n) => n !== GROUND);
+    const names = [...new Set([...R, ...C, ...L, ...V].flatMap((e) => [e[0], e[1]]).concat(G.flatMap((g) => g.slice(0, 4)), N.flatMap((n) => [n.p, n.m, n.from, n.to])))].filter((n) => n !== GROUND);
     const at = Object.fromEntries(names.map((n, i) => [n, i]));
-    return { R, C, V, G, N, rails, input, names, at, size: names.length + V.length };
+    // unknowns: a voltage at each point, then the current through each source and each coil
+    return { R, C, L, V, G, N, rails, input, names, at, coil: names.length + V.length, size: names.length + V.length + L.length };
   }
 
   const index = (net, name) => (name === GROUND ? -1 : net.at[name]);
 
-  // The linear equations. `cap` is how much a capacitor conducts (the step method decides).
-  function linear(net, cap) {
+  /* How much of the track sits between the first pin and the wiper, for a knob turned `pos` of the way.
+     Linear tracks change evenly. Audio tracks (used for volume) change slowly at first: about 10%
+     of the track at half way, like the common "A" taper. */
+  function taper(kind, pos) {
+    return kind === "audio" ? (Math.pow(10, 2 * pos) - 1) / 99 : pos;
+  }
+
+  // The linear equations. `cap` is how much a capacitor conducts and `coil` how much a coil resists
+  // a change in current (the step method decides both).
+  function linear(net, cap, coil = () => 0) {
     const n = net.size, A = new Float64Array(n * n), i = (name) => index(net, name);
     const add = (r, c, x) => { if (r >= 0 && c >= 0) A[r * n + c] += x; };
     const two = (a, b, g) => { add(a, a, g); add(b, b, g); add(a, b, -g); add(b, a, -g); };
@@ -89,6 +100,10 @@
     for (const [a, b, c] of net.C) two(i(a), i(b), cap(c));
     for (const [from, to, p, m, g] of net.G) { add(i(to), i(p), -g); add(i(to), i(m), g); add(i(from), i(p), g); add(i(from), i(m), -g); }
     net.V.forEach(([a, b], k) => { const row = net.names.length + k; add(i(a), row, 1); add(row, i(a), 1); add(i(b), row, -1); add(row, i(b), -1); });
+    net.L.forEach(([a, b, henries], k) => { // a coil: its current flows from a to b, and v(a) - v(b) = coil * current
+      const row = net.coil + k;
+      add(i(a), row, 1); add(i(b), row, -1); add(row, i(a), 1); add(row, i(b), -1); add(row, row, -coil(henries));
+    });
     return A;
   }
 
@@ -116,18 +131,21 @@
   /* Solve the linear part once, for every way it can be pushed: the fixed sources, the input,
      each capacitor's memory, and each nonlinear current. Then any voltage we care about is a
      short sum of those, and each step only has to solve for the nonlinear currents. */
-  function reduce(net, capG, histG, watch) {
-    const n = net.size, solve = factor(linear(net, capG), n), i = (name) => index(net, name);
+  function reduce(net, capG, histG, watch, coilZ = () => 0, coilH = () => 0) {
+    const n = net.size, solve = factor(linear(net, capG, coilZ), n), i = (name) => index(net, name);
     const cols = [];
     const col = (fill) => { const b = new Float64Array(n); fill(b); cols.push(solve(b)); };
     col((b) => net.V.forEach(([, , volts], k) => { if (k !== net.input) b[net.names.length + k] = volts; }));
     col((b) => { b[net.names.length + net.input] = 1; });
     for (const [a, c, cap] of net.C) col((b) => { const g = histG(cap); if (i(a) >= 0) b[i(a)] += g; if (i(c) >= 0) b[i(c)] -= g; });
+    net.L.forEach(([, , henries], k) => col((b) => { b[net.coil + k] = -coilH(henries); }));
     for (const e of net.N) col((b) => { if (i(e.to) >= 0) b[i(e.to)] += 1; if (i(e.from) >= 0) b[i(e.from)] -= 1; });
-    // rows: each nonlinear part's controlling voltage, each capacitor's voltage, then the watched points
-    const rows = [...net.N.map((e) => [i(e.p), i(e.m)]), ...net.C.map(([a, c]) => [i(a), i(c)]), ...watch.map((w) => [i(w), -1])];
+    // rows: each nonlinear part's controlling voltage, what each capacitor and coil remembers
+    // (its voltage, its current), then the watched points
+    const rows = [...net.N.map((e) => [i(e.p), i(e.m)]), ...net.C.map(([a, c]) => [i(a), i(c)]),
+                  ...net.L.map((_, k) => [net.coil + k, -1]), ...watch.map((w) => [i(w), -1])];
     const W = rows.map(([p, m]) => Float64Array.from(cols, (z) => (p >= 0 ? z[p] : 0) - (m >= 0 ? z[m] : 0)));
-    return { W, K: net.N.length, nc: net.C.length };
+    return { W, K: net.N.length, nc: net.C.length + net.L.length };
   }
 
   /* Find the nonlinear currents: v = base + Kmat * law(v), by Newton's method with limited steps.
@@ -261,6 +279,7 @@
     }
     return freqs.map((f) => {
       const w = 2 * Math.PI * f, n = net.size, re = linear(net, () => 0), im = new Float64Array(n * n);
+      net.L.forEach(([, , henries], k) => { const row = net.coil + k; im[row * n + row] -= w * henries; });
       for (const [a, b, c] of net.C) {
         const x = index(net, a), y = index(net, b), g = w * c;
         if (x >= 0) im[x * n + x] += g; if (y >= 0) im[y * n + y] += g;
@@ -301,7 +320,7 @@
   function run(doc, settings, input, rate, over, resample, watch = []) {
     const net = pieces(doc, settings), h = 1 / (rate * over), points = [doc.output, ...watch];
     const op = settle(net, points);
-    const { W, K, nc } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points), rows = W.length, m = W[0].length;
+    const { W, K, nc } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points, (l) => (1.5 * l) / h, (l) => l / h), rows = W.length, m = W[0].length;
     const L = op.y.slice(K, K + nc), B = L.slice(), hist = new Float64Array(nc);
     const v = Float64Array.from(op.v), was = Float64Array.from(op.v), cur = new Float64Array(K), slope = new Float64Array(K), base = new Float64Array(rows);
     const vin = resample ? resample.up(input) : input, N = vin.length;
@@ -332,6 +351,6 @@
     return { out: back(outs[0]), watched: Object.fromEntries(watch.map((w, k) => [w, back(outs[k + 1])])), withinRails: railed === 0, iterations: work.iterations / N };
   }
 
-  const api = { pieces, response, run, GROUND };
+  const api = { pieces, response, run, taper, GROUND };
   if (typeof module !== "undefined") module.exports = api; else root.Circuit = api;
 })(typeof self !== "undefined" ? self : this);

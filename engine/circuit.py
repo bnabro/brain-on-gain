@@ -11,16 +11,17 @@ import yaml
 
 CIRCUITS = Path(__file__).resolve().parent.parent / "circuits"
 GROUND = "gnd"
-SUFFIX = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6}
+SUFFIX = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6}  # 1.5 = 1.5 henries
 
 # kind: the pins it must have, in order (a dict for parts with named pins)
 KINDS = {
-    "resistor": 2, "capacitor": 2, "battery": 2, "source": 2, "input": 2,
+    "resistor": 2, "capacitor": 2, "inductor": 2, "battery": 2, "source": 2, "input": 2,
     "pot": 3,
     "diode": 2,  # [anode, cathode]: current flows from the first to the second
     "opamp": ("plus", "minus", "out", "power"),
 }
-NEEDS_VALUE = {"resistor", "capacitor", "battery", "source", "pot"}
+NEEDS_VALUE = {"resistor", "capacitor", "inductor", "battery", "source", "pot"}
+TAPERS = {"linear", "audio"}
 SMALLEST_OHMS = 1  # a pot turned all the way still has about an ohm of contact
 
 
@@ -73,6 +74,8 @@ def check(doc):
                 raise CircuitError(f"{pid}: value must be more than zero")
         if kind == "pot" and not 0 <= float(p.get("position", 0.5)) <= 1:
             raise CircuitError(f"{pid}: position must be between 0 and 1")
+        if kind == "pot" and p.get("taper", "linear") not in TAPERS:
+            raise CircuitError(f"{pid}: taper must be one of {', '.join(sorted(TAPERS))}")
         if kind == "opamp" and str(p.get("model")) not in library["opamp"]:
             raise CircuitError(f"{pid}: no op amp model {p.get('model')!r} in models.yaml")
         if kind == "diode" and str(p.get("model")) not in library["diode"]:
@@ -112,9 +115,16 @@ def settings(doc, changes=None):
     return out
 
 
-def pot_halves(total, position):
+def taper(kind, position):
+    """How much of the track sits between the first pin and the wiper. Audio tracks (used for volume)
+    change slowly at first: about 10% of the track at half way. Must match taper() in site/circuit.js."""
+    return (10 ** (2 * position) - 1) / 99 if kind == "audio" else position
+
+
+def pot_halves(total, position, kind="linear"):
     """A pot is two resistors in a row that always add up to the track: one end to the wiper, wiper to the other end."""
-    return max(total * position, SMALLEST_OHMS), max(total * (1 - position), SMALLEST_OHMS)
+    share = taper(kind, position)
+    return max(total * share, SMALLEST_OHMS), max(total * (1 - share), SMALLEST_OHMS)
 
 
 def netlist(doc, changes=None, source="", title=None):
@@ -131,13 +141,15 @@ def netlist(doc, changes=None, source="", title=None):
             lines.append(f"R{pid} {node(pins[0])} {node(pins[1])} {v[pid]:.9g}")
         elif k == "capacitor":
             lines.append(f"C{pid} {node(pins[0])} {node(pins[1])} {v[pid]:.9g}")
+        elif k == "inductor":
+            lines.append(f"L{pid} {node(pins[0])} {node(pins[1])} {v[pid]:.9g}")
         elif k in ("battery", "source"):
             lines.append(f"V{pid} {node(pins[0])} {node(pins[1])} DC {v[pid]:.9g}")
         elif k == "input":
             lines.append(source.replace("IN+", node(pins[0])).replace("IN-", node(pins[1]))
                          if source else f"V{pid} {node(pins[0])} {node(pins[1])} DC 0 AC 1")
         elif k == "pot":
-            one, two = pot_halves(v[pid + ".track"], v[pid])
+            one, two = pot_halves(v[pid + ".track"], v[pid], p.get("taper", "linear"))
             if pins[0] != pins[1]:  # a pot with its wiper tied to one end is a single variable resistor
                 lines.append(f"R{pid}_1 {node(pins[0])} {node(pins[1])} {one:.9g}")
             if pins[1] != pins[2]:
@@ -205,7 +217,7 @@ def for_browser(doc):
     diodes = {name: {k: (float(v) if not isinstance(v, str) else v) for k, v in m.items()} for name, m in library["diode"].items()}
     parts = {}
     for pid, p in doc["parts"].items():
-        q = {k: p[k] for k in ("kind", "pins", "name", "why", "knob", "group") if k in p}
+        q = {k: p[k] for k in ("kind", "pins", "name", "why", "knob", "group", "taper") if k in p}
         if "value" in p:
             q["value"] = number(p["value"])
         if p["kind"] == "pot":

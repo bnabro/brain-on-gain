@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The course · Your Brain on Gain</title>
+<meta name="claude:search" content="Your Brain on Gain course map: guitar circuits from the knobs on your guitar to fuzz, overdrive and amplifiers, at two depths. Player explains in plain words; Engineer adds the maths, checked by a circuit simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@85..110,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="course">
+<header>
+  <p class="brand"><a href="index.html">Your Brain on Gain</a></p>
+  <p class="sub">Learn how guitar gear works by building it, one circuit at a time. Every sound is simulated from real parts, and every number is checked.</p>
+</header>
+<main class="map">
+  <section>
+    <div class="box intro">
+      <h1>Pick your depth</h1>
+      <p><b>Player</b> explains every part in plain words, with no maths. <b>Engineer</b> covers the same circuits, shows the formulas, asks you to work out the numbers, and lets the simulator check your answer. You can switch at any time, even in the middle of a lesson.</p>
+      <span class="group depth" role="group" aria-label="Depth">
+        <button id="depth-player" data-depth="player">Player</button>
+        <button id="depth-engineer" data-depth="engineer">Engineer</button>
+      </span>
+      <p class="small">New here? <a href="index.html">Build an overdrive pedal first</a>. It takes ten minutes and needs no electronics knowledge.</p>
+    </div>
+    <ol id="path" class="path"></ol>
+  </section>
+</main>
+<footer>
+  <p>Your progress is saved in this browser only.</p>
+  <p id="version">Version <b>{{COMMIT}}</b>, built <time datetime="{{BUILT}}">{{BUILT}}</time></p>
+</footer>
+<script src="progress.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id), P = self.Progress;
+  const KIND = { circuit: "Circuit", analysis: "Analysis", project: "Project" };
+  let plan;
+  function draw() {
+    const p = P.read(), depth = p.depth;
+    for (const d of ["player", "engineer"]) $("depth-" + d).setAttribute("aria-pressed", depth === d);
+    $("path").innerHTML = plan.lessons.map((l, i) => {
+      const done = l.lesson && p.lessons[l.lesson] || {}, side = l.kind === "analysis" && depth === "player";
+      const ticks = l.lesson ? ["player", "engineer"].map((d) => `<span class="tick${done[d] ? " on" : ""}" title="${d === "player" ? "Player" : "Engineer"} depth ${done[d] ? "done" : "not done yet"}">${done[d] ? "✓" : ""} ${d === "player" ? "Player" : "Engineer"}</span>`).join("") : "";
+      const go = l.href ? `<a class="go button" href="${l.href}">${l.lesson && (done.player || done.engineer) ? "Go again" : "Start"}</a>` : `<span class="soon">Coming soon</span>`;
+      const deeper = l.deeper ? ` <a class="button" href="${l.deeper.href}">${l.deeper.title}</a>` : "";
+      return `<li class="stop ${l.kind}${l.href ? "" : " later"}${side ? " side" : ""}">
+        <span class="num">${i + 1}</span>
+        <div><p class="kind">${KIND[l.kind] || ""}${l.kind === "analysis" ? " · Engineer" : ""}${side ? " · optional side path" : ""}</p>
+        <h2>${l.title}</h2><p>${l.summary}</p><p class="actions">${go}${deeper} ${ticks}</p></div></li>`;
+    }).join("");
+  }
+  document.addEventListener("click", (e) => { const d = e.target.closest("[data-depth]")?.dataset.depth; if (d) { P.setDepth(d); draw(); } });
+  fetch("lessons/course.json").then((r) => r.json()).then((c) => { plan = c; draw(); }).catch(() => { $("path").innerHTML = "<li>The course map couldn't load. Reload the page to try again.</li>"; });
+}
+</script>
+</body>
+</html>
