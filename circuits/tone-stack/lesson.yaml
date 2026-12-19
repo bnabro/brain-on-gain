@@ -1,0 +1,205 @@
+# Module 3, lesson 6. Steps are shown at both depths unless they say `depth: engineer`.
+# `engineer:` sections and `predict:` questions only appear at the Engineer depth.
+# Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
+
+id: tone-stack
+number: 6
+title: The tone stack
+summary: Bass, middle and treble knobs that all change each other, and why.
+listen: dry
+input_volts: 0.15
+
+controls:
+  TREBLE: { min: 0, max: 1, show: knob, low: "0", high: "10" }
+  BASS: { min: 0, max: 1, show: knob, low: "0", high: "10" }
+  MID: { label: Middle, min: 0, max: 1, show: knob, low: "0", high: "10" }
+
+curve: { min: -30, max: 40 }
+
+steps:
+  - id: stack
+    nav: The stack
+    title: Three knobs, one filter
+    parts: [CT, RT, CB, CM]
+    set: { TREBLE: 0.5, BASS: 0.5, MID: 0.5 }
+    real: true
+    compare: { labels: [All on 5, All on 10], settings: { TREBLE: 1, BASS: 1, MID: 1 } }
+    lead: >
+      Right after the first gain stage, almost every Fender amp since the late 1950s sends the signal through
+      this: one resistor, three capacitors and three pots. The tiny treble capacitor carries the highest notes
+      across the top. Everything else comes in through the slope resistor and splits between the bass and mid
+      capacitors. The knobs decide how the paths are blended back together. Nothing in here adds gain: every
+      knob only takes something away.
+    now: >
+      With all three on 5, the bass at 100 Hz comes out at {gain(100)|db} and the treble at 4 kHz at {gain(4000)|db},
+      but the middle, at 1 kHz, only {gain(1000)|db}. That dip in the middle is the <b>mid scoop</b>, the sound of a
+      blackface Fender.
+    try: Look at the curve's dip, then compare with all three on 10.
+    after:
+      - title: Real values, real amp
+        text: >
+          These are the values in Fender's AB763 Twin Reverb: a 250 pF treble capacitor, 0.1 µF for the bass,
+          0.047 µF for the middle, a 100k slope resistor, 250k treble and bass pots and a 10k middle pot. The Deluxe
+          Reverb has no middle knob: a fixed 6.8k resistor sits where the pot is.
+    engineer:
+      - title: Why it's called a stack
+        text: >
+          On the schematic the three pots sit one above the other, treble at the top, bass in the middle, middle at
+          the bottom, each one's bottom end feeding the next one's top. The order matters: everything that reaches
+          the treble pot's bottom has passed through the bass and middle pots below it.
+
+  - id: treble
+    nav: Treble
+    title: The treble knob is a blend
+    parts: [CT, TREBLE]
+    controls: [TREBLE]
+    set: { TREBLE: 0.5, BASS: 0.5, MID: 0.5 }
+    real: true
+    compare: { labels: [Your setting, All on 5], settings: { TREBLE: 0.5, BASS: 0.5, MID: 0.5 } }
+    lead: >
+      The treble pot has the treble capacitor at its top and the bass path at its bottom, and its wiper is the
+      stack's output. So it isn't really a treble boost. It's a crossfader: turning it up moves the wiper towards
+      the treble capacitor, and away from the bass.
+    now: The treble at 4 kHz is at {gain(4000)|db}, the middle at {gain(1000)|db} and the bass at 80 Hz at {gain(80)|db}.
+    try: Turn the treble up. The highs climb, the scoop in the middle fills in, and the bass drops a little.
+    after:
+      - title: Why the bass drops
+        text: >
+          A crossfader can't give you more of one side without less of the other. The bass knob below can win some
+          of it back, which is the first sign that these knobs don't work alone.
+    engineer:
+      - title: A high-pass with the pots
+        text: >
+          The treble capacitor and the resistance below it form a high-pass filter. With 250k of treble pot under a
+          250 pF capacitor, it starts to pass at about 1 ÷ (2π × 250k × 250 pF), roughly
+          {1 / (2 * pi * 250e3 * CT)|hz}. Only the highs take this path; the rest comes through the slope resistor.
+
+  - id: bass
+    nav: Bass
+    title: The bass knob
+    parts: [CB, BASS]
+    controls: [BASS]
+    set: { TREBLE: 0.5, BASS: 0.5, MID: 0.5 }
+    real: true
+    compare: { labels: [Your setting, All on 5], settings: { TREBLE: 0.5, BASS: 0.5, MID: 0.5 } }
+    lead: >
+      The bass capacitor carries the lows from the slope resistor to the bottom of the treble pot. The bass pot is
+      wired as a plain variable resistor underneath it. Turned down, it connects the bottom of the treble pot straight
+      to the middle pot's drain to ground, and the lows drain away with it. Turned up, it holds them up where the
+      treble pot can collect them.
+    now: The bass at 80 Hz is at {gain(80)|db}. The treble at 4 kHz is at {gain(4000)|db}.
+    try: Turn the bass all the way down and all the way up. It works almost only on the lows.
+
+  - id: mid
+    nav: Middle
+    title: The middle knob turns everything up
+    parts: [CM, MID]
+    controls: [MID]
+    set: { TREBLE: 0.5, BASS: 0.5, MID: 0.5 }
+    real: true
+    compare: { labels: [Your setting, All on 5], settings: { TREBLE: 0.5, BASS: 0.5, MID: 0.5 } }
+    lead: >
+      The middle pot is the only way out to ground, at the very bottom of the stack. Turned down, it short-circuits
+      the mid capacitor, draining the middle frequencies away. But the bass path ends there too, so turning the middle
+      up lifts the floor under everything.
+    now: The middle at 1 kHz is at {gain(1000)|db}, the bass at 80 Hz at {gain(80)|db} and the treble at 4 kHz at {gain(4000)|db}.
+    try: Turn the middle up from 5 to 10 and watch the whole curve rise, not just its middle.
+    after:
+      - title: An audio-taper middle
+        text: >
+          It's a small, 10k pot with an audio taper, so almost all of its resistance is in the top half of its
+          travel. From 0 to 5 it barely changes the sound. That's why the Deluxe Reverb could replace it with a fixed
+          resistor and few players missed it.
+
+  - id: interact
+    nav: Together
+    title: Why the knobs change each other
+    parts: [TREBLE, BASS, MID]
+    controls: [TREBLE, BASS, MID]
+    set: { TREBLE: 0, BASS: 0, MID: 0 }
+    real: true
+    compare: { labels: [Your setting, All on 5], settings: { TREBLE: 0.5, BASS: 0.5, MID: 0.5 } }
+    lead: >
+      All three knobs sit in one network, so each one changes what the others have to work with. Here all three are
+      on 0: the treble wiper sits at the bottom of the treble pot, the bass pot connects that to the middle pot, and
+      the middle pot connects it to ground. The output is short-circuited to ground. On a real Fender with every tone
+      knob on 0, the amp goes almost silent.
+    now: At 1 kHz, the whole amp so far comes out at {gain(1000)|db}, against {db(compared(1000))|db} with all three on 5. The guitar itself is louder than that.
+    try: Bring each knob up on its own and hear what comes back. Then find a setting you like.
+    after:
+      - title: Why a tech starts at 5
+        text: >
+          Because the knobs interact, "turn the bass down" can mean different things at different treble settings. Techs
+          and players set all three to 5, or to what the player uses, before judging an amp's sound, so they're
+          comparing like with like.
+
+  - id: loss
+    nav: The cost
+    title: What the stack costs
+    parts: [V1, RA, RL]
+    set: { TREBLE: 1, BASS: 1, MID: 1 }
+    lead: >
+      A passive filter can only take away. Even with every knob on 10, the tube stage's signal comes out of the stack
+      smaller than it went in. That's why the tone stack sits after a gain stage, and why the amp has more gain stages
+      after it: the stack's losses are paid for in advance and made up afterwards.
+    now: At 1 kHz the plate swings {ratio(1000, "a")|times} the guitar's signal, and {ratio(1000)|times} gets through the stack.
+    after:
+      - title: Where the voltage sits
+        text: >
+          The stack hangs right off the tube's plate, with no coupling capacitor in between. Its own capacitors block
+          the plate's resting voltage instead, so all three see the full plate voltage across them. Fender rated them for
+          hundreds of volts, and so must anyone building or repairing one.
+    predict:
+      ask: >
+        No steady current can flow through the slope resistor, because capacitors block both of its paths to ground.
+        So what steady voltage sits across the mid capacitor, between the slope resistor and the middle pot?
+      answer: dc("a")
+      unit: volts
+      check: dc("s") - dc("m")
+      agree: 0.01
+      explain: >
+        With no current through it, the slope resistor drops nothing, so its far end sits at the plate's
+        {answer|volts}, while the middle pot holds the capacitor's other side at ground. The simulation says
+        {check|volts}. A 63 V pedal capacitor here would fail.
+
+drawing:
+  size: [840, 520]
+  boxes:
+    - [710, 120, 830, 290, "Volume, full up"]
+  wires:
+    - [60, 70, 60, 40, 330, 40]
+    - [130, 240, 130, 210, 160, 210]
+    - [230, 210, 280, 210]
+    - [330, 110, 330, 160]
+    - [330, 130, 480, 130]
+    - [330, 260, 330, 280]
+    - [330, 270, 400, 270, 400, 290]
+    - [480, 90, 480, 150]
+    - [560, 90, 600, 90, 600, 110]
+    - [600, 210, 600, 270]
+    - [480, 220, 480, 380, 500, 380]
+    - [480, 250, 500, 250]
+    - [580, 250, 600, 250]
+    - [600, 340, 600, 400]
+    - [580, 380, 600, 380]
+    - [600, 470, 600, 490]
+    - [660, 160, 760, 160]
+  dots: [[250, 210], [330, 130], [330, 270], [480, 130], [480, 250], [600, 250], [600, 360], [600, 380]]
+  grounds: [[60, 130], [130, 300], [250, 310], [330, 350], [400, 350], [600, 490], [760, 260]]
+  parts:
+    HT: { from: [60, 70], to: [60, 130], short: Supply, label: [26, 0, start] }
+    IN: { from: [130, 240], to: [130, 300], short: Guitar, label: [-28, 0, end] }
+    RS: { from: [160, 210], to: [230, 210], short: RS }
+    RG: { from: [250, 210], to: [250, 310], short: RG, label: [-16, 10, end] }
+    V1: { at: [330, 210], short: V1 }
+    RA: { from: [330, 40], to: [330, 110], short: RA }
+    RK: { from: [330, 280], to: [330, 350], short: RK, label: [-16, 0, end] }
+    CK: { from: [400, 290], to: [400, 350], short: CK }
+    CT: { from: [480, 90], to: [560, 90], short: Treble cap }
+    RT: { from: [480, 150], to: [480, 220], short: Slope, label: [-16, 0, end] }
+    CB: { from: [500, 250], to: [580, 250], short: Bass cap }
+    CM: { from: [500, 380], to: [580, 380], short: Mid cap }
+    TREBLE: { from: [600, 210], to: [600, 110], short: Treble, wiper: { side: right, reach: 660, then: [[660, 160]] }, label: [-18, 0, end] }
+    BASS: { from: [600, 270], to: [600, 340], short: Bass, wiper: { side: right, reach: 640, then: [[640, 360], [600, 360]] }, label: [-18, 0, end] }
+    MID: { from: [600, 400], to: [600, 470], short: Middle, wiper: { side: right, reach: 640, then: [[640, 490], [600, 490]] }, label: [-18, 0, end] }
+    RL: { from: [760, 160], to: [760, 260], short: RL, label: [16, 0, start] }

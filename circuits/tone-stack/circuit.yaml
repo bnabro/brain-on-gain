@@ -1,0 +1,140 @@
+title: The Fender tone stack
+about: >
+  The treble, middle and bass controls from Fender's 1960s blackface amps (the AB763 circuit of the Twin
+  Reverb), fed by the 12AX7 gain stage from the last lesson. Three capacitors, three pots and one resistor
+  split the signal into a treble path and a bass path and blend them back together. Nothing here adds
+  any gain: every knob only takes something away, and the knobs all change each other.
+
+parts:
+  HT:
+    kind: source
+    value: 250
+    pins: [bplus, gnd]
+    name: 250 V supply
+    why: The high voltage the tube runs on, ideal here so the stage can be studied on its own.
+
+  IN:
+    kind: input
+    pins: [guitar, gnd]
+    name: Your guitar
+    why: The signal from your pickups.
+
+  RS:
+    kind: resistor
+    value: 68k
+    pins: [guitar, g]
+    name: Grid stopper
+    why: Keeps radio and very high frequencies out of the grid.
+
+  RG:
+    kind: resistor
+    value: 1M
+    pins: [g, gnd]
+    name: Grid leak
+    why: Holds the grid at 0 volts with no signal.
+
+  V1:
+    kind: triode
+    model: 12AX7
+    pins: { plate: a, grid: g, cathode: k }
+    name: Triode (half a 12AX7)
+    why: The gain stage from the last lesson. It makes up in advance for the volume the tone stack throws away.
+
+  RK:
+    kind: resistor
+    value: 1.5k
+    pins: [k, gnd]
+    name: Cathode resistor
+    why: Sets the tube's bias, about 1.2 volts on the cathode.
+
+  CK:
+    kind: capacitor
+    value: 22u
+    type: electrolytic
+    pins: [k, gnd]
+    name: Cathode bypass capacitor
+    why: Holds the cathode steady so the stage gives its full gain. Fender used 25 µF; 22 µF is the nearest you can buy today.
+
+  RA:
+    kind: resistor
+    value: 100k
+    pins: [bplus, a]
+    name: Plate resistor
+    why: Turns the tube's changing current into a changing voltage, which feeds the tone stack directly.
+
+  CT:
+    kind: capacitor
+    value: 250p
+    type: silver mica
+    pins: [a, t]
+    name: Treble capacitor
+    why: >
+      So small that it only passes the highest notes, straight across the top of the stack to the treble pot. It also
+      blocks the plate's resting voltage, so it must be rated for it.
+
+  RT:
+    kind: resistor
+    value: 100k
+    pins: [a, s]
+    name: Slope resistor
+    why: >
+      Everything else, the bass and middle, comes in through here. Its size sets the balance between the bass and
+      treble paths and how deep the dip in the middle is.
+
+  CB:
+    kind: capacitor
+    value: 100n
+    type: high voltage
+    pins: [s, x]
+    name: Bass capacitor
+    why: Carries the bass and middle across to the bottom of the treble pot, through the bass pot.
+
+  CM:
+    kind: capacitor
+    value: 47n
+    type: high voltage
+    pins: [s, m]
+    name: Mid capacitor
+    why: Leads to the mid pot, which drains the middle frequencies away to ground. The more resistance there, the less it drains.
+
+  TREBLE:
+    kind: pot
+    value: 250k
+    taper: audio
+    position: 0.5
+    pins: [x, out, t]
+    name: Treble knob
+    why: >
+      A blend, not a filter: its wiper picks a mix between the treble capacitor at one end and the bass path at the other.
+      Turning it up moves the wiper towards the treble capacitor.
+
+  BASS:
+    kind: pot
+    value: 250k
+    taper: audio
+    position: 0.5
+    pins: [x, m, m]
+    name: Bass knob
+    why: >
+      Wired as a variable resistor between the bass and mid paths. More resistance lifts the bottom of the treble pot
+      away from the mid pot's drain, so the bass the bass capacitor carries isn't lost.
+
+  MID:
+    kind: pot
+    value: 10k
+    taper: audio
+    position: 0.5
+    pins: [m, gnd, gnd]
+    name: Middle knob
+    why: >
+      A variable resistor from the bottom of the stack to ground. Turned down, it short-circuits the middle away;
+      turned up, it lets more of everything through.
+
+  RL:
+    kind: resistor
+    value: 1M
+    pins: [out, gnd]
+    name: Volume pot (full up)
+    why: The amp's volume control, which the treble wiper feeds. At full volume it's 1M to ground, like the next stage's grid leak.
+
+output: out

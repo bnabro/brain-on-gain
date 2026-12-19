@@ -29,6 +29,13 @@ def series_values(name, low, high):
     return sorted(set(out))
 
 
+def type_values(entry):
+    """A capacitor type's values: a whole E series between two values, or a list of the ones made."""
+    if "values" in entry:
+        return [number(v) for v in entry["values"]]
+    return series_values(entry["series"], number(entry["from"]), number(entry["to"]))
+
+
 def values(kind, kind_type=None):
     c = load()
     if kind == "resistor":
@@ -36,7 +43,7 @@ def values(kind, kind_type=None):
         return series_values(r["series"], number(r["from"]), number(r["to"]))
     if kind == "capacitor":
         types = [kind_type] if kind_type else list(c["capacitor"])
-        return sorted({v for t in types for v in series_values(c["capacitor"][t]["series"], number(c["capacitor"][t]["from"]), number(c["capacitor"][t]["to"]))})
+        return sorted({v for t in types for v in type_values(c["capacitor"][t])})
     if kind in ("pot", "battery"):
         return [number(v) for v in c[kind]["values"]]
     raise ValueError(f"{kind} has part numbers, not values")
