@@ -35,6 +35,12 @@ capacitor:
     to: 1000u
     description: Aluminium electrolytic capacitor, 25 V
     note: Polarised. The stripe marks the negative leg.
+  high voltage:
+    series: E6
+    from: 1n
+    to: 1u
+    description: Film capacitor, polypropylene, 630 V
+    note: For tube circuits, where a capacitor can sit at hundreds of volts. The pedal parts above would fail.
 
 pot:
   values: [1k, 5k, 10k, 20k, 25k, 50k, 100k, 250k, 500k, 1M]
@@ -43,10 +49,47 @@ pot:
     linear: B
     reverse: C
   description: Potentiometer, 16 mm, PCB mount
+  package: pot
+  pins: [1, 2, 3]  # the circuit's pins in order: one end, the wiper, the other end
 
 battery:
   values: [9, 18]
   description: DC supply, centre negative (9 V battery or adapter; 18 V adapter)
+
+# How to find each pin on a real part. A part below names its `package`, and says which numbered
+# pin each of its circuit pins is (`pins`). In a twin part (`channels: 2`) a list gives the pin in
+# each half, first half first, and a plain number is a pin both halves share; in a single part a list
+# means the pin comes out on several legs.
+# `other` names the pins the circuit doesn't draw. Pin numbers come from the makers' datasheets.
+packages:
+  TO-92:
+    shape: to92
+    name: TO-92 plastic package
+    view: Flat face towards you, legs pointing down. Leg 1 is on the left.
+  DIP-8:
+    shape: dip8
+    name: 8-pin DIP chip
+    view: >
+      From above, with the notch at the top. Pin 1 is at the top left, often marked with a dot. The
+      pins count down the left side and back up the right.
+  noval:
+    shape: noval
+    name: 9-pin miniature (noval) socket
+    view: From underneath, where you solder. The pins count clockwise from the wide gap.
+  octal:
+    shape: octal
+    name: Octal (8-pin) socket
+    view: From underneath, where you solder. The pins count clockwise from the key in the middle.
+  UX4:
+    shape: ux4
+    name: 4-pin (UX4) socket
+    view: From underneath, where you solder. The two thick pins are the filament.
+  pot:
+    shape: pot
+    name: Potentiometer
+    view: >
+      From the front, shaft towards you, lugs pointing down. Turning the knob clockwise moves the
+      wiper (lug 2) towards lug 3.
 
 # Semiconductors, by part number. The first part listed for a model is the one used when a
 # circuit names only the model.
@@ -69,23 +112,46 @@ transistor:
   2N5088:
     model: small-npn
     description: Silicon NPN, high gain (around 400)
+    package: TO-92
+    pins: { emitter: 1, base: 2, collector: 3 }
+    pin_note: >
+      These are onsemi's numbers. Some makers' datasheets for the same part number put the collector
+      on leg 1 instead, so check the datasheet from whoever made yours.
   2N3904:
     model: silicon-npn
     description: Silicon NPN, general purpose (gain around 150)
+    package: TO-92
+    pins: { emitter: 1, base: 2, collector: 3 }
+    pin_note: >
+      These are onsemi's numbers. Philips' datasheet for the 2N3904 puts the collector on leg 1
+      instead, so check the datasheet from whoever made yours.
   AC127:
     model: germanium-npn
     description: Germanium NPN
     note: Germanium transistors vary a lot; fuzz builders measure them and pick.
+    pin_note: >
+      An old metal-can part, and makers didn't all wire them the same way. Before you solder one in,
+      find its base with your meter's diode test: it's the leg that shows a diode drop to both others.
 
 opamp:
   JRC4558D:
     model: "4558"
     channels: 2
     description: Dual op amp, 8-pin DIP
+    package: DIP-8
+    pins: { out: [1, 7], minus: [2, 6], plus: [3, 5], power: 8 }
+    other: { 4: "V−, the negative supply. Ground, in a pedal." }
   LM308N:
     model: LM308
     channels: 1
     description: Single op amp, 8-pin DIP, with a 30 pF compensation capacitor
+    package: DIP-8
+    pins: { out: 6, minus: 2, plus: 3, power: 7 }
+    other:
+      1: "Compensation: the 30 pF capacitor goes between pins 1 and 8."
+      4: "V−, the negative supply. Ground, in a pedal."
+      5: Not connected.
+      8: "Compensation: the other end of the 30 pF capacitor."
 # Tubes, by the type number on the glass. A twin triode is two triodes in one bottle, like a dual
 # op amp. Voltage ratings for the parts around them aren't in the catalog yet: a tube stage needs
 # capacitors rated for its supply, not the 63 V of the pedal parts above.
@@ -94,34 +160,84 @@ triode:
     model: 12AX7
     channels: 2
     description: Twin triode, high gain (ECC83), 9-pin
+    package: noval
+    pins: { plate: [6, 1], grid: [7, 2], cathode: [8, 3] }
+    other:
+      4: Heater
+      5: Heater
+      9: "Heater centre tap. Pins 4 and 5 joined, against pin 9, take 6.3 V; pins 4 and 5 alone take 12.6 V."
   12AT7:
     model: 12AT7
     channels: 2
     description: Twin triode, medium gain (ECC81), 9-pin
+    package: noval
+    pins: { plate: [6, 1], grid: [7, 2], cathode: [8, 3] }
+    other:
+      4: Heater
+      5: Heater
+      9: "Heater centre tap. Pins 4 and 5 joined, against pin 9, take 6.3 V; pins 4 and 5 alone take 12.6 V."
   12AU7:
     model: 12AU7
     channels: 2
     description: Twin triode, low gain (ECC82), 9-pin
+    package: noval
+    pins: { plate: [6, 1], grid: [7, 2], cathode: [8, 3] }
+    other:
+      4: Heater
+      5: Heater
+      9: "Heater centre tap. Pins 4 and 5 joined, against pin 9, take 6.3 V; pins 4 and 5 alone take 12.6 V."
   6DJ8:
     model: 6DJ8
     channels: 2
     description: Twin triode, medium gain, low noise (ECC88), 9-pin
+    package: noval
+    pins: { plate: [6, 1], grid: [7, 2], cathode: [8, 3] }
+    other:
+      4: Heater (6.3 V between pins 4 and 5)
+      5: Heater
+      9: Shield between the two halves. Usually grounded.
+    pin_note: The same layout as a 12AX7 except pin 9, so check the heater wiring before swapping one for the other.
   2A3:
     model: 2A3
     description: Directly heated power triode, 4-pin
+    package: UX4
+    pins: { plate: 2, grid: 3, cathode: [1, 4] }
+    pin_note: >
+      This tube has no separate cathode: the hot filament between pins 1 and 4 is the cathode. Amps
+      usually take the cathode connection from a centre tap or a small hum-balancing pot across them.
   300B:
     model: 300B
     description: Directly heated power triode, 4-pin
+    package: UX4
+    pins: { plate: 2, grid: 3, cathode: [1, 4] }
+    pin_note: >
+      This tube has no separate cathode: the hot filament between pins 1 and 4 is the cathode. Amps
+      usually take the cathode connection from a centre tap or a small hum-balancing pot across them.
 pentode:
   6L6GC:
     model: 6L6GC
     description: Beam power tube, octal
+    package: octal
+    pins: { plate: 3, screen: 4, grid: 5, cathode: 8 }
+    other: { 1: Not connected, 2: Heater, 6: Not connected, 7: Heater }
+    pin_note: Pin 8 is the cathode and the beam-forming plates, joined inside.
   EL34:
     model: EL34
     description: Power pentode (6CA7), octal
+    package: octal
+    pins: { plate: 3, screen: 4, grid: 5, cathode: 8 }
+    other: { 1: "Grid 3, the suppressor. Amps tie it to pin 8.", 2: Heater, 6: Not connected, 7: Heater }
   "6550":
     model: "6550"
     description: Beam power tube, octal
+    package: octal
+    pins: { plate: 3, screen: 4, grid: 5, cathode: 8 }
+    other: { 1: Not connected (on some makes the metal ring round the base), 2: Heater, 6: Not connected, 7: Heater }
+    pin_note: Pin 8 is the cathode and the beam-forming plates, joined inside.
   KT88:
     model: KT88
     description: Beam power tube, octal
+    package: octal
+    pins: { plate: 3, screen: 4, grid: 5, cathode: 8 }
+    other: { 1: Not connected (on some makes the metal ring round the base), 2: Heater, 6: Not connected, 7: Heater }
+    pin_note: Pin 8 is the cathode and the beam-forming plates, joined inside.

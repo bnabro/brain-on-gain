@@ -314,11 +314,19 @@ def for_browser(doc):
             q["model"] = {"name": str(p["model"]), **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
         if p["kind"] in TUBES:
             q["model"] = tube(p["kind"], p["model"])
+        from engine.catalog import pinout  # imported here: the catalog builds on this module
+        where = pinout(p)
+        if where:
+            q["pinout"] = where
         parts[pid] = q
     transistors = {name: {"name": name, **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
                    for name, m in library["transistor"].items()}
-    return {"title": doc.get("title", ""), "about": doc.get("about", ""), "output": doc["output"], "parts": parts,
-            "diodes": {name: {"name": name, **m} for name, m in diodes.items()}, "transistors": transistors}
+    out = {"title": doc.get("title", ""), "about": doc.get("about", ""), "output": doc["output"], "parts": parts,
+           "diodes": {name: {"name": name, **m} for name, m in diodes.items()}, "transistors": transistors}
+    kinds = {p["kind"] for p in doc["parts"].values()} & set(TUBES)
+    if kinds:  # every tube of each kind used, so a lesson can swap one for another
+        out["tubes"] = {k: {name: tube(k, name) for name in library[k]} for k in sorted(kinds)}
+    return out
 
 
 if __name__ == "__main__":

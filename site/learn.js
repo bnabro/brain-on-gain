@@ -19,7 +19,7 @@ function stockSettings() {
     if (p.kind === "pot") { s[pid] = p.position; s[pid + ".track"] = p.value; }
     else if (p.kind === "input") s[pid] = 1;
     else if ("value" in p && p.kind !== "opamp" && p.kind !== "diode") s[pid] = p.value;
-    if (p.kind === "transistor" || p.kind === "diode") s[pid + ".model"] = p.model.name;
+    if (["transistor", "diode", "triode", "pentode"].includes(p.kind)) s[pid + ".model"] = p.model.name;
   }
   return s;
 }
@@ -151,6 +151,8 @@ function valueText(pid) {
   if (p.kind === "capacitor") return F.farads(v);
   if (p.kind === "inductor") return F.henries(v);
   if (p.kind === "transistor") { const m = doc.transistors?.[values[pid + ".model"]] || p.model; return m.short || m.type?.toUpperCase() || ""; }
+  if (p.kind === "triode" || p.kind === "pentode") return values[pid + ".model"] || p.model.name; // follows a tube swap
+  if (p.kind === "source" && p.value > 9) return F.volts(p.value);
   return "";
 }
 function drawCircuit() {
@@ -276,7 +278,10 @@ function setRiff(r) { // a different recording (or tone): drop what's playing an
   live = {}; delete result.with; delete result.without;
   if (on) say("Loading the riff…");
 }
-function about(pid) { const p = doc.parts[pid]; $("tip").innerHTML = `<b>${p.name}.</b> ${p.why}`; }
+function about(pid) { // what the part does, and where its legs are on the real thing
+  const p = doc.parts[pid];
+  $("tip").innerHTML = `<b>${p.name}.</b> ${p.why}` + (self.Pins ? self.Pins.explain(p, lesson.drawing.parts[pid]?.unit) : "");
+}
 function go(i) {
   step = Math.max(0, Math.min(steps.length - 1, i));
   const s = current();
