@@ -201,3 +201,8 @@ parts:
     why: An 8 ohm speaker, stood in for by an 8 ohm resistor. A real speaker's impedance rises and falls with pitch.
 
 output: spk
+
+# The browser solves the phase inverter, then the power tubes, cut where the coupling capacitors reach the power tubes'
+# grids. Little flows back from the power tubes that way until their grids are driven positive; tests/test_blocks.py
+# holds the split against the whole circuit at every drive the lesson uses.
+split: [xa, xb]

@@ -106,6 +106,13 @@
       else if (p.kind === "mains") { // value in volts RMS, as the wall is rated; "<id>.off" switches it off that many seconds in
         S.push({ k: V.length, amp: v(id) * Math.SQRT2, freq: p.freq || 60, off: (settings && settings[id + ".off"]) ?? Infinity }); V.push([a, b, 0]);
       }
+      else if (p.kind === "grid") { // just a tube's grid: the current it draws once driven positive, and its capacitance (see blocks)
+        diode(id + ".grid", p.pins.grid, p.pins.cathode, { ...GRID_DIODE, rs: p.model.rgi + 1 });
+        if (p.model.ccg > 0) C.push([p.pins.grid, p.pins.cathode, p.model.ccg]);
+      }
+      else if (p.kind === "drive") { // a point another block worked out: it sits at `rest`, then follows `samples` (one per step)
+        S.push({ k: V.length, samples: p.samples, rest: p.rest }); V.push([a, b, p.rest]);
+      }
       else if (p.kind === "transformer") { // windings on one core: each a coil behind its own resistance, all linked
         const m = p.model, used = p.windings || Object.keys(m.windings), first = L.length;
         used.forEach((name, w) => {
@@ -456,11 +463,18 @@
      input pins sit at. Steps `over` times per sample with the second-order backward difference
      (gear) method that ngspice uses here. Returns the output and any `watch`ed points, in volts,
      and whether an op amp ran into its supply limit. */
-  function run(doc, settings, input, rate, over, resample, watch = []) {
-    const net = pieces(doc, settings), h = 1 / (rate * over), points = [doc.output, ...watch];
+  function run(doc, settings, input, rate, over, resample, watch = [], keep = []) { // keep: points to hand back unresampled, a value per step
+    const net = pieces(doc, settings), h = 1 / (rate * over), points = [doc.output, ...watch, ...keep];
     const op = settle(net, points);
     const { W, K, R, nc, ns } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points, (l) => (1.5 * l) / h, (l) => l / h), rows = W.length, m = W[0].length;
-    const mem0 = 2 + ns, wave = (time, out) => { net.S.forEach((s, q) => { out[q] = time < s.off ? s.amp * Math.sin(2 * Math.PI * s.freq * time) : 0; }); return out; }; // sine sources at a moment
+    const mem0 = 2 + ns, wave = (at, out) => { // each sine or driven source at step `at` (which can fall between steps), less where it rests
+      const time = at * h;
+      net.S.forEach((s, q) => {
+        if (s.samples) { const i = Math.max(0, Math.min(s.samples.length - 1, at)), j = Math.floor(i), f = i - j; out[q] = s.samples[j] + f * ((s.samples[j + 1] ?? s.samples[j]) - s.samples[j]) - s.rest; }
+        else out[q] = time < s.off ? s.amp * Math.sin(2 * Math.PI * s.freq * time) : 0;
+      });
+      return out;
+    };
     const sines = new Float64Array(ns);
     // For the rare step that won't settle: the same circuit, stepped eight times finer with backward
     // Euler (simpler and very stable). Built only if it's ever needed.
@@ -471,7 +485,7 @@
       const mem = L.slice(), b = new Float64Array(rows);
       let ok = true;
       for (let s = 1; s <= SPLIT; s++) {
-        const xin = x0 + ((x1 - x0) * s) / SPLIT, sw = wave((t - 1 + s / SPLIT) * h, new Float64Array(ns));
+        const xin = x0 + ((x1 - x0) * s) / SPLIT, sw = wave(t - 1 + s / SPLIT, new Float64Array(ns));
         for (let j = 0; j < rows; j++) { const row = fine[j]; let z = row[0] + row[1] * xin; for (let q = 0; q < ns; q++) z += row[2 + q] * sw[q]; for (let c = 0; c < nc; c++) z += row[mem0 + c] * mem[c]; b[j] = z; }
         if (K && !newton(net, fine, b, v, cur, slope, 0.1, 300, work)) ok = false;
         for (let j = 0; j < rows; j++) { const row = fine[j]; let t = b[j]; for (let k = 0; k < K; k++) t += row[m - K + k] * cur[k]; out[j] = t; }
@@ -492,7 +506,7 @@
     for (let t = 0; t < N; t++) {
       for (let c = 0; c < nc; c++) { const l = L[c]; hist[c] = 2 * l - 0.5 * B[c]; B[c] = l; }
       const x = vin[t];
-      if (ns) wave(t * h, sines);
+      if (ns) wave(t, sines);
       for (let j = 0, at = 0; j < rows; j++, at += m) {
         let s = F[at] + F[at + 1] * x;
         for (let q = 0; q < ns; q++) s += F[at + 2 + q] * sines[q];
@@ -528,7 +542,8 @@
       for (let i = 0; i < rails.length; i++) if (cur[rails[i]] > 1e-6) railed++;
     }
     const back = (x) => (resample ? resample.down(x) : Float32Array.from(x));
-    return { out: back(outs[0]), watched: Object.fromEntries(watch.map((w, k) => [w, back(outs[k + 1])])), withinRails: railed === 0, iterations: work.iterations / N, fallbacks: work.fallbacks, split: work.split, unsettled: work.unsettled };
+    return { out: back(outs[0]), watched: Object.fromEntries(watch.map((w, k) => [w, back(outs[k + 1])])),
+             kept: Object.fromEntries(keep.map((w, k) => [w, Float32Array.from(outs[k + 1 + watch.length])])), withinRails: railed === 0, iterations: work.iterations / N, fallbacks: work.fallbacks, split: work.split, unsettled: work.unsettled };
   }
 
   // The voltage at every point with no signal: where the circuit sits at rest (its bias).
@@ -537,6 +552,119 @@
     return Object.fromEntries(net.names.map((n, k) => [n, op.y[skip + k]]));
   }
 
-  const api = { pieces, response, run, operating, taper, untaper, GROUND };
+  /* Cutting a circuit into blocks that can be solved one after another. A circuit's `split` names points where one
+     stage hands its signal to the next, such as the coupling capacitors between a phase inverter and the power tubes.
+     Each block is everything joined without passing through a cut point, ground, or a fixed supply. Parts that only
+     touch cut points and supplies (a grid leak to the bias supply) load both sides, so each block gets a copy. A later
+     block's cut points are driven with the voltages the earlier block worked out there, so it ignores anything that
+     flows back the other way: worth it only where little does, and tests/test_blocks.py checks every split against the
+     whole circuit solved at once. */
+  function blocks(doc) {
+    const cuts = new Set(doc.split || []), parts = Object.entries(doc.parts), pinsOf = (p) => (Array.isArray(p.pins) ? p.pins : Object.values(p.pins));
+    const fixed = new Set(), supply = {};
+    for (const [id, p] of parts) if ((p.kind === "source" || p.kind === "battery") && pinsOf(p).includes(GROUND)) { const n = pinsOf(p).find((x) => x !== GROUND); fixed.add(n); supply[n] = id; }
+    const joins = (n) => n !== GROUND && !cuts.has(n) && !fixed.has(n);
+    const up = {}, find = (x) => (up[x] === x ? x : (up[x] = find(up[x])));
+    const group = {};
+    for (const [id, p] of parts) {
+      if (supply[pinsOf(p).find((x) => x !== GROUND)] === id) continue; // the supplies go wherever they're used
+      const own = pinsOf(p).filter(joins);
+      if (!own.length) continue; // touches only cut points and supplies: a load, copied to each side
+      for (const n of own) { up[n] ??= n; up[find(n)] = find(own[0]); }
+      group[id] = own[0];
+    }
+    const sets = new Map();
+    for (const [id] of parts) if (id in group) { const r = find(group[id]); if (!sets.has(r)) sets.set(r, new Set()); sets.get(r).add(id); }
+    const all = [...sets.values()], touches = (set, n) => [...set].some((id) => pinsOf(doc.parts[id]).includes(n));
+    // in order from the input: each block after the first is fed through cut points an earlier block reaches
+    const first = all.find((set) => [...set].some((id) => doc.parts[id].kind === "input" || doc.parts[id].kind === "mains"));
+    if (!first) throw Error("a split circuit needs its input in one of its blocks");
+    const order = [first], fed = new Map([[first, []]]);
+    while (order.length < all.length) {
+      const next = all.find((set) => !order.includes(set) && [...cuts].some((n) => touches(set, n) && order.some((o) => touches(o, n))));
+      if (!next) throw Error("part of a split circuit isn't reached through any cut point");
+      fed.set(next, [...cuts].filter((n) => touches(next, n) && order.some((o) => touches(o, n))));
+      order.push(next);
+    }
+    const loads = parts.filter(([id, p]) => !(id in group) && supply[pinsOf(p).find((x) => x !== GROUND)] !== id).map(([id]) => id);
+    return order.map((set, b) => {
+      const ids = new Set(set), cutsHere = [...cuts].filter((n) => touches(set, n));
+      for (const id of [...ids]) for (const n of pinsOf(doc.parts[id])) if (supply[n]) ids.add(supply[n]);
+      const own = new Set(ids); // supplies reached only through loads set no more than the DC level at a cut point
+      for (const id of loads) if (pinsOf(doc.parts[id]).some((n) => cutsHere.includes(n))) {
+        ids.add(id);
+        for (const n of pinsOf(doc.parts[id])) if (supply[n]) ids.add(supply[n]);
+      }
+      const gives = cutsHere.filter((n) => order.slice(b + 1).some((o) => touches(o, n)));
+      // A tube's grid draws current once it's driven positive, which loads whatever drives it (and makes blocking
+      // distortion). That current depends only on the grid and cathode, so a grid fed from a cut point, directly or
+      // through a stopper resistor, gets a copy here: the tube's grid alone, with its stopper.
+      const stubs = {};
+      for (const n of gives) for (const later of order.slice(b + 1)) for (const id of later) {
+        const p = doc.parts[id];
+        const grids = (x) => [...later].filter((t) => ["triode", "pentode"].includes(doc.parts[t].kind) && doc.parts[t].pins.grid === x && (doc.parts[t].pins.cathode === GROUND || supply[doc.parts[t].pins.cathode]));
+        const reach = p.kind === "resistor" && pinsOf(p).includes(n) ? pinsOf(p).find((x) => x !== n) : null;
+        const tubes = ["triode", "pentode"].includes(p.kind) && p.pins.grid === n && grids(n).includes(id) ? [id] : reach ? grids(reach) : [];
+        if (!tubes.length) continue;
+        if (reach) { ids.add(id); for (const x of pinsOf(p)) if (supply[x]) ids.add(supply[x]); }
+        for (const t of tubes) {
+          const q = doc.parts[t];
+          stubs[t + ":grid"] = { kind: "grid", pins: { grid: q.pins.grid, cathode: q.pins.cathode }, model: q.model, tube: t };
+          if (supply[q.pins.cathode]) ids.add(supply[q.pins.cathode]);
+        }
+      }
+      // a supply that reaches this block only through loads and stubs sets nothing but the DC level at its cut points
+      const level = [...ids].filter((id) => !own.has(id) && Object.values(supply).includes(id));
+      return { parts: [...ids], stubs, level, needs: fed.get(set), gives,
+               output: [...ids].some((id) => pinsOf(doc.parts[id]).includes(doc.output)) };
+    });
+  }
+
+  // Who a setting belongs to: "V1.model" and "VOL.track" are V1's and VOL's
+  const settingOwner = (key) => key.split(".")[0];
+
+  /* Play a signal through a circuit that may be split into blocks (see blocks). `cache` (a Map) keeps each block's
+     result between calls, under the riff's name (`tag`), the settings of its own parts, and the key of whatever fed
+     it, so turning a knob in the power amp leaves the preamp's work alone. Without a split it's just run. */
+  function play(doc, settings, input, rate, over, resample, cache = null, tag = "", watch = []) {
+    if (!doc.split?.length) return run(doc, settings, input, rate, over, resample, watch);
+    const plan = (doc._blocks ??= blocks(doc)), done = {};
+    const stubsNow = (b) => Object.fromEntries(Object.entries(b.stubs).map(([id, g]) => { // with any tube swapped in its socket
+      const swap = settings?.[g.tube + ".model"], kind = doc.parts[g.tube].kind;
+      return [id, { ...g, model: (swap && doc.tubes?.[kind]?.[swap]) || g.model }];
+    }));
+    const subDoc = (b, extra = {}) => ({ ...doc, split: undefined, _blocks: undefined, parts: { ...Object.fromEntries(b.parts.map((id) => [id, doc.parts[id]])), ...stubsNow(b), ...extra }, output: b.output ? doc.output : b.gives[0] });
+    const owned = (b, ids) => Object.fromEntries(Object.entries(settings || {}).filter(([k]) => ids.includes(settingOwner(k))));
+    let result = null, withinRails = true;
+    for (const b of plan) {
+      const ids = [...b.parts, ...Object.values(b.stubs).map((g) => g.tube)];
+      const all = owned(b, ids), mine = owned(b, ids.filter((id) => !b.level.includes(id))); // the signal doesn't depend on `level` supplies
+      const drives = Object.fromEntries(b.needs.map((n) => [n, done[n]]));
+      const key = [tag, JSON.stringify(mine), ...b.needs.map((n) => `${done[n].key}@${done[n].rest}`)].join("|"); // where a cut point rests matters too
+      let r = cache?.get(key);
+      if (!r) {
+        // each cut point this block is fed through: where the earlier block holds it at rest, plus how it moves from there
+        const extra = Object.fromEntries(b.needs.map((n) => ["drive:" + n, { kind: "drive", pins: [n, GROUND], samples: Float32Array.from(drives[n].swing, (x) => x + drives[n].rest), rest: drives[n].rest }]));
+        const sub = subDoc(b, extra);
+        r = run(sub, all, input, rate, over, resample, b.output ? watch.filter((w) => b.parts.some((id) => pinsOf(doc.parts[id]).includes(w))) : [], b.gives);
+        if (b.gives.length) { // what the next block needs: the swing at each cut point, which no `level` supply changes
+          const at = operating(sub, all);
+          r.swing = Object.fromEntries(b.gives.map((n) => [n, Float32Array.from(r.kept[n], (x) => x - at[n])]));
+          delete r.kept;
+        }
+        if (cache) { cache.set(key, r); while (cache.size > 4) cache.delete(cache.keys().next().value); }
+      } else { cache.delete(key); cache.set(key, r); } // most recently used last
+      if (b.gives.length) {
+        const at = operating(subDoc(b, Object.fromEntries(b.needs.map((n) => ["drive:" + n, { kind: "source", pins: [n, GROUND], value: drives[n].rest }]))), all); // with the settings now
+        for (const n of b.gives) done[n] = { swing: r.swing[n], rest: at[n], key };
+      }
+      withinRails &&= r.withinRails;
+      if (b.output) result = r;
+    }
+    return { ...result, withinRails };
+  }
+  const pinsOf = (p) => (Array.isArray(p.pins) ? p.pins : Object.values(p.pins));
+
+  const api = { pieces, response, run, play, blocks, operating, taper, untaper, GROUND };
   if (typeof module !== "undefined") module.exports = api; else root.Circuit = api;
 })(typeof self !== "undefined" ? self : this);
