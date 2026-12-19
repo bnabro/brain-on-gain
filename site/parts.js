@@ -3,8 +3,8 @@
    tests/test_editor.py checks this against for every lesson. `cat` is dist/catalog.json. */
 (function (root) {
   // Parts bought by part number, each tied to a simulation model: semiconductors and tubes.
-  const SEMICONDUCTORS = ["diode", "transistor", "opamp", "triode", "pentode", "transformer"], LIMIT = 1e-6; // (and other parts bought by part number)
-  const ORDER = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "triode", "pentode", "transformer", "battery"];
+  const SEMICONDUCTORS = ["diode", "transistor", "opamp", "triode", "pentode", "rectifier", "transformer"], LIMIT = 1e-6; // (and other parts bought by part number)
+  const ORDER = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "triode", "pentode", "rectifier", "transformer", "battery"];
   const same = (a, b) => Math.abs(a - b) <= LIMIT * Math.max(Math.abs(a), Math.abs(b));
   const g4 = (x) => String(Number(x.toPrecision(4))); // Python's "{:.4g}" for the numbers we print
 

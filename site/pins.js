@@ -29,6 +29,11 @@
       grid: { tag: "G1", name: "Control grid (grid 1)", where: "the lead on the left", what: "Where the signal goes in. A few volts here swing the plate current a lot." },
       cathode: { tag: "K", name: "Cathode", where: "the lead at the bottom", what: "Heated until it gives off electrons." },
     },
+    rectifier: {
+      plate1: { tag: "P", name: "Plate (one of two)", where: "the lead on the left", what: "Takes one end of the power transformer's high-voltage winding. Current flows in here only while this end is the higher one." },
+      plate2: { tag: "P", name: "Plate (the other)", where: "the lead on the right", what: "Takes the other end of the winding, so the two plates take turns: one on each half of the wall's wave." },
+      cathode: { tag: "K", name: "Cathode", where: "the lead at the bottom", what: "Where the rectified current comes out: the supply's first and highest voltage, B+." },
+    },
     pot: {
       0: { tag: "end", name: "One end of the track", where: "the end of the zigzag the wiper moves away from as you turn it up", what: "The resistance from here to the wiper grows as you turn the knob up." },
       1: { tag: "wiper", name: "Wiper", where: "the arrow", what: "Slides along the track as you turn the knob." },

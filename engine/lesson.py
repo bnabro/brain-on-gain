@@ -28,7 +28,7 @@ def check(lesson, doc):
     parts = doc["parts"]
     knobs = {pid for pid, p in parts.items() if p["kind"] == "pot"}
     settable = set(parts) | {k + ".track" for k in knobs}  # an input's "value" is how hard it pushes
-    swappable = {pid: p["kind"] for pid, p in parts.items() if p["kind"] in ("transistor", "diode", "triode", "pentode")}
+    swappable = {pid: p["kind"] for pid, p in parts.items() if p["kind"] in ("transistor", "diode", "triode", "pentode", "rectifier")}
     settable |= {pid + ".model" for pid in swappable}
     settable |= {pid + ".off" for pid, p in parts.items() if p["kind"] == "mains"}  # seconds until the wall is switched off
     library = circuit.models()

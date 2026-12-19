@@ -107,7 +107,7 @@ def test_a_stand_in_needs_a_reason():
 
 def test_the_browser_gets_the_whole_catalog():
     c = catalog.for_browser()
-    assert set(c) == {"resistor", "capacitor", "pot", "battery", "diode", "transistor", "opamp", "triode", "pentode", "transformer", "packages"}
+    assert set(c) == {"resistor", "capacitor", "pot", "battery", "diode", "transistor", "opamp", "triode", "pentode", "rectifier", "transformer", "packages"}
     assert c["transformer"]["1750H"]["simulation"]["windings"]["speaker"]["ohms"] == 0.41
     assert c["packages"]["noval"]["shape"] == "noval" and c["pot"]["pins"] == [1, 2, 3]
     assert c["opamp"]["JRC4558D"]["channels"] == 2 and c["pot"]["tapers"]["audio"] == "A"

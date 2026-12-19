@@ -32,6 +32,10 @@
       const [x, y] = g.at;
       return { plate: [x, y - 50], grid: [g.flip ? x + 50 : x - 50, y], cathode: [x, y + 50] }; // flip: grid on the right
     }
+    if (part.kind === "rectifier") { // two plates, left and right; cathode down. Matches draw.js.
+      const [x, y] = g.at;
+      return { plate1: [x - 50, y], plate2: [x + 50, y], cathode: [x, y + 50] };
+    }
     if (part.kind === "pentode") { // the same, bigger, with the screen grid to the right
       const [x, y] = g.at;
       return { plate: [x, y - 60], screen: [x + 60, y - 10], grid: [x - 60, y + 10], cathode: [x, y + 60] };

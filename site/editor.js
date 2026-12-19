@@ -26,9 +26,9 @@ const KINDS = { // what each toolbar part places
   source: { prefix: "HT", name: "High-voltage supply", make: () => ({ kind: "source", value: 250, name: "High-voltage supply" }) },
 };
 // Kinds the course circuits use that the toolbar doesn't place: they open, show and simulate, but aren't offered
-const KIND_NAMES = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.name])), inductor: "Coil", transformer: "Transformer" };
+const KIND_NAMES = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.name])), inductor: "Coil", transformer: "Transformer", rectifier: "Rectifier tube" };
 const kindName = (p) => (p.kind === "source" && p.value < 0 ? "Bias supply" : p.kind === "source" && p.value <= 9 ? "Reference voltage" : KIND_NAMES[p.kind]);
-const CENTRED = ["transistor", "opamp", "triode", "pentode"]; // placed by their middle (`at`), and can't be turned
+const CENTRED = ["transistor", "opamp", "triode", "pentode", "rectifier"]; // placed by their middle (`at`), and can't be turned
 const HT_VALUES = [100, 150, 200, 250, 300, 350, 400, 450]; // the editor's high-voltage supply, in volts
 // Where a part's pins are on the real thing, from the catalog (see site/pins.js).
 function pinoutOf(p) {
@@ -120,7 +120,8 @@ const fromLesson = (l) => { // a course circuit, as a design
 function simPart(pid, p) {
   const q = { kind: p.kind, name: p.name || KIND_NAMES[p.kind] || pid,
     pins: p.kind === "pot" ? [0, 0, 0] : p.kind === "transistor" ? { collector: 0, base: 0, emitter: 0 } : p.kind === "opamp" ? { plus: 0, minus: 0, out: 0, power: 0 }
-      : p.kind === "triode" ? { plate: 0, grid: 0, cathode: 0 } : p.kind === "pentode" ? { plate: 0, screen: 0, grid: 0, cathode: 0 } : [0, 0] };
+      : p.kind === "triode" ? { plate: 0, grid: 0, cathode: 0 } : p.kind === "pentode" ? { plate: 0, screen: 0, grid: 0, cathode: 0 }
+      : p.kind === "rectifier" ? { plate1: 0, plate2: 0, cathode: 0 } : [0, 0] };
   for (const k of ["value", "taper", "position", "stand_in", "type", "part"]) if (k in p) q[k] = p[k];
   if (SEMIS.includes(p.kind)) q.model = (p.part && cat[p.kind][p.part]?.simulation) || p.model;
   if (p.kind === "transformer") { // two pins per winding it uses: each one's start, then its end

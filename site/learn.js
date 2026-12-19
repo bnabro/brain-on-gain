@@ -19,7 +19,7 @@ function stockSettings() {
     if (p.kind === "pot") { s[pid] = p.position; s[pid + ".track"] = p.value; }
     else if (p.kind === "input") s[pid] = 1;
     else if ("value" in p && p.kind !== "opamp" && p.kind !== "diode") s[pid] = p.value;
-    if (["transistor", "diode", "triode", "pentode"].includes(p.kind)) s[pid + ".model"] = p.model.name;
+    if (["transistor", "diode", "triode", "pentode", "rectifier"].includes(p.kind)) s[pid + ".model"] = p.model.name;
   }
   return s;
 }
@@ -168,7 +168,7 @@ function valueText(pid) {
   if (p.kind === "capacitor") return F.farads(v);
   if (p.kind === "inductor") return F.henries(v);
   if (p.kind === "transistor") { const m = doc.transistors?.[values[pid + ".model"]] || p.model; return m.short || m.type?.toUpperCase() || ""; }
-  if (p.kind === "triode" || p.kind === "pentode") return values[pid + ".model"] || p.model.name; // follows a tube swap
+  if (p.kind === "triode" || p.kind === "pentode" || p.kind === "rectifier") return values[pid + ".model"] || p.model.name; // follows a tube swap
   if (p.kind === "source" && p.value > 9) return F.volts(p.value);
   if (p.kind === "mains") return `${F.volts(v ?? p.value)}, ${p.freq} Hz`;
   if (p.kind === "transformer") return p.model.name;

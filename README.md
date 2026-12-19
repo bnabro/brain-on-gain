@@ -240,7 +240,11 @@ within 3% at the published operating points, plate resistance within 20%, and sc
 26% (the screen is the weak point of Koren's pentode model).
 `tests/test_tubes.py` checks every tube's plate curves, a 12AX7 preamp stage
 (`circuits/triode-stage`) and an EL34 output stage against ngspice running the same equations.
-Heaters aren't modelled: a tube in a circuit is always warm, and cold once the power is off.
+Rectifiers are tubes too (`kind: rectifier`, `pins: {plate1, plate2, cathode}`): each plate passes current to the
+cathode only, I = k V^ex, the vacuum diode's law, so the voltage the tube keeps for itself grows with the current and
+the supply sags as the amp is pushed. The 5AR4 (GZ34) and 5Y3GT are fitted to their datasheet curves, within 5% and
+2%, and swap in the same socket with `RECT.model: 5Y3GT`. `tests/test_rectifiers.py` holds both against their
+curves and ngspice, and checks the 5Y3GT sags the supply tens of volts more than the 5AR4. Heaters aren't modelled: a tube in a circuit is always warm, and cold once the power is off.
 A lesson can swap a tube for another of the same kind with `V1.model: 12AT7`, the way the
 lesson on the 12AX7 stage swaps in a 12AT7 or 12AU7. A triode drawn with `flip: true` has its grid
 on the right, as the second half of a phase inverter usually is.

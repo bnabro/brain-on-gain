@@ -74,6 +74,11 @@
     const pw = Math.pow(u, t.ex), d = (t.ex * pw) / (u * t.kg2);
     cur[k] = pw / t.kg2; slope[at] = d; slope[at + 1] = d / t.mu;
   };
+  // A vacuum diode (each half of a rectifier tube): I = k V^ex from plate to cathode, nothing the other way
+  const vacuumLaw = (t) => (v, cur, slope, k, s) => {
+    if (!(v > 0)) { cur[k] = GMIN * v; slope[s] = GMIN; return; }
+    const p = Math.pow(v, t.ex); cur[k] = t.k * p + GMIN * v; slope[s] = (t.ex * t.k * p) / v + GMIN;
+  };
   const GRID_DIODE = { is: 1e-9, n: 1, cjo: 0 }; // grid current, once the grid goes positive: through rgi into this
   // The op amp's input stage: gm * v when small (solved as linear), leveling off at imax. This is the leveling-off part.
   const slewLaw = (gm, imax) => (v, cur, slope, k, s) => { const t = Math.tanh((gm * v) / imax); cur[k] = imax * t - gm * v; slope[s] = -gm * t * t; };
@@ -159,6 +164,9 @@
         rails.push(N.length - 2, N.length - 1);
         G.push([GROUND, pin.out, x, GROUND, 1 / m.ro]); // output copies x, through the output resistor
         R.push([pin.out, GROUND, m.ro]);
+      } else if (p.kind === "rectifier") { // same as engine/circuit.py: a vacuum diode from each plate to the cathode
+        const swap = settings && settings[id + ".model"], t = (swap && doc.tubes?.rectifier?.[swap]) || p.model;
+        for (const plate of ["plate1", "plate2"]) junction(p.pins[plate], p.pins.cathode, [[p.pins[plate], p.pins.cathode, 1]], vacuumLaw(t), limitTo(20), `${id} ${plate}`);
       } else if (p.kind === "triode" || p.kind === "pentode") {
         const swap = settings && settings[id + ".model"], t = (swap && doc.tubes?.[p.kind]?.[swap]) || p.model; // a tube swapped for another in the same socket
         const { plate, grid, cathode } = p.pins, screen = p.pins.screen;
