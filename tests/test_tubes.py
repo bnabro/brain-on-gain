@@ -157,3 +157,21 @@ def test_a_cold_tube_reads_open_on_the_meter():
     got = json.loads(subprocess.run(["node", "-e", script], input=json.dumps(circuit.for_browser(STAGE)), text=True,
                                     capture_output=True, check=True, cwd=ROOT).stdout)
     assert got[0] == "OL" and got[1] == pytest.approx(1.5e3, rel=1e-3) and got[2] == pytest.approx(1e6, rel=2e-3)
+
+
+def test_the_6v6_matches_its_datasheet():
+    """Fitted, not from Koren's table, so held to the 6V6GT datasheet's typical operation: plate current within 3%,
+    screen current within 26% (Koren's screen equation is its weak spot)."""
+    points = [(250, 250, -12.5, 45e-3, 4.5e-3), (315, 225, -13, 34e-3, 2.2e-3), (250, 250, -15, 35e-3, 2.5e-3), (285, 285, -19, 35e-3, 2e-3)]
+    parts = {"IN": {"kind": "input", "pins": ["inp", "gnd"]}, "RIN": {"kind": "resistor", "value": 1e3, "pins": ["inp", "gnd"]}}
+    for i, (vp, vs, vg, _, _) in enumerate(points):
+        parts |= {f"VP{i}": {"kind": "source", "value": vp, "pins": [f"p{i}s", "gnd"]},
+                  f"RP{i}": {"kind": "resistor", "value": SENSE, "pins": [f"p{i}s", f"p{i}"]},
+                  f"VS{i}": {"kind": "source", "value": vs, "pins": [f"s{i}s", "gnd"]},
+                  f"RS{i}": {"kind": "resistor", "value": SENSE, "pins": [f"s{i}s", f"s{i}"]},
+                  f"VG{i}": {"kind": "source", "value": vg, "pins": [f"g{i}", "gnd"]},
+                  f"V{i}": {"kind": "pentode", "model": "6V6GT", "pins": {"plate": f"p{i}", "screen": f"s{i}", "grid": f"g{i}", "cathode": "gnd"}}}
+    got = operating(circuit.for_browser({"title": "6V6GT datasheet points", "parts": parts, "output": "inp"}))
+    for i, (vp, vs, vg, plate, screen) in enumerate(points):
+        assert (vp - got[f"p{i}"]) / SENSE == pytest.approx(plate, rel=.03), f"plate current at {vp} V, {vg} V"
+        assert (vs - got[f"s{i}"]) / SENSE == pytest.approx(screen, rel=.26), f"screen current at {vp} V, {vg} V"

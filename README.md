@@ -218,13 +218,16 @@ Transformers are windings on one core (`kind: transformer`, a `model` from `circ
 and two pins per winding, start then end, for the `windings` the circuit uses). Each winding is a
 coil behind its resistance, and every pair is linked by the model's `coupling`, worked out from
 the datasheet's leakage inductance where there is one: the same coupled coils ngspice runs
-(`K` lines). The 1750H output transformer is all datasheet numbers; the 290DX power
+(`K` lines). The 1750H output transformer is all datasheet numbers (its coupling from the 13.54 mH primary leakage
+Hammond lists); the 290DX power
 transformer's ratings are Hammond's, but its resistances and coupling are typical values,
 because Hammond doesn't publish them. The wall socket is `kind: mains` (volts RMS, `freq` 60
 unless it says; `<id>.off` switches it off that many seconds in), and a circuit run from the
 wall needs no guitar input. Its lesson has nothing to hear (`listen: none`), so each step shows a
 `scope` instead: the voltage at the points it names, over time from switching on, with text
 that can quote a point's average, ripple and voltage at any moment (`site/lessonkit.js`).
+A scope can also watch a circuit with a steady tone going in (`scope: {tone: 400}`), the way the
+power amp lesson shows crossover distortion and clipping at the speaker.
 `tests/test_transformers.py` holds both against ngspice, and a supply's ripple and sag against
 the textbook.
 
@@ -232,11 +235,15 @@ Tubes are `triode` (`pins: {plate, grid, cathode}`) and `pentode` (`pins: {plate
 cathode}`), using Norman Koren's models: plate current, screen current, grid current when the
 grid goes positive, and the capacitances between the electrodes. The models are for 12AX7, 12AT7,
 12AU7, 6DJ8, 2A3, 300B, 6L6GC, EL34, 6550 and KT88, with values from Koren's corrected table.
+The 6V6GT isn't in that table, so its values are fitted to the Tung-Sol datasheet: plate current
+within 3% at the published operating points, plate resistance within 20%, and screen current within
+26% (the screen is the weak point of Koren's pentode model).
 `tests/test_tubes.py` checks every tube's plate curves, a 12AX7 preamp stage
 (`circuits/triode-stage`) and an EL34 output stage against ngspice running the same equations.
 Heaters aren't modelled: a tube in a circuit is always warm, and cold once the power is off.
 A lesson can swap a tube for another of the same kind with `V1.model: 12AT7`, the way the
-lesson on the 12AX7 stage swaps in a 12AT7 or 12AU7.
+lesson on the 12AX7 stage swaps in a 12AT7 or 12AU7. A triode drawn with `flip: true` has its grid
+on the right, as the second half of a phase inverter usually is.
 The tests catch unconnected pins, unknown parts and missing explanations.
 
 Both lessons are solved from these files. The original `stage.cir` stays as the reference

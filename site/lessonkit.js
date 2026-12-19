@@ -89,11 +89,13 @@
   const SCOPE_RATE = 24000; // plenty for 60 Hz and the short pulses a rectifier passes
   const points = (doc) => [...new Set(Object.values(doc.parts).flatMap((p) => (Array.isArray(p.pins) ? p.pins : Object.values(p.pins))))].filter((n) => n !== "gnd");
   const runs = new WeakMap(); // recent runs of each circuit, so one change re-runs it once, not once per sentence
-  function trace(doc, settings, scope) {
-    const memo = runs.get(doc) || new Map(), key = scope.seconds + JSON.stringify(settings);
+  function trace(doc, settings, scope, volts = 1) { // scope.tone: a steady tone into the input, `volts` at its peak
+    const memo = runs.get(doc) || new Map(), key = [scope.seconds, scope.tone, volts] + JSON.stringify(settings);
     runs.set(doc, memo);
     if (memo.has(key)) return memo.get(key);
-    const n = Math.round(scope.seconds * SCOPE_RATE), r = C.run(doc, settings, new Float64Array(n), SCOPE_RATE, 1, null, points(doc));
+    const n = Math.round(scope.seconds * SCOPE_RATE), x = new Float64Array(n);
+    if (scope.tone) for (let t = 0; t < n; t++) x[t] = volts * Math.sin((2 * Math.PI * scope.tone * t) / SCOPE_RATE);
+    const r = C.run(doc, settings, x, SCOPE_RATE, 1, null, points(doc));
     const out = { rate: SCOPE_RATE, n, waves: r.watched };
     memo.set(key, out);
     if (memo.size > 24) memo.delete(memo.keys().next().value);
@@ -111,10 +113,10 @@
     const scoped = (which) => { // this setting (or the comparison) on the scope
       if (!scope) throw Error("this step has no scope");
       const set = which === "compare" ? compare : settings;
-      return (traces[JSON.stringify(set)] ??= trace(doc, set, scope));
+      return (traces[JSON.stringify(set)] ??= trace(doc, set, scope, extra.input_volts ?? 1));
     };
     const wave = (node, which) => { const w = scoped(which).waves[node]; if (!w) throw Error(`no point called ${node}`); return w; };
-    const settled = (node, which) => { // the end of the run: the last two cycles of the wall's 60 Hz, once things have settled
+    const settled = (node, which) => { // the end of the run: its last 1/30 s (two cycles of the wall's 60 Hz), once things have settled
       const r = scoped(which), from = Math.max(0, r.n - Math.round(r.rate / 30));
       return wave(node, which).subarray(from);
     };

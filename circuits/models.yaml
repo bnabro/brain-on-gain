@@ -170,6 +170,25 @@ triode:
     cgp: 16.0e-12
     ccp: 5.0e-12
 pentode:
+  6V6GT:
+    about: >
+      The 6L6's little brother, the power tube in Fender's Deluxe and Princeton amps. Not in Koren's table: these
+      numbers are fitted to the same equations from the 6V6GT datasheet's typical operation (250 V plate and screen,
+      -12.5 V grid: 45 mA, 4.5 mA screen, 4100 µmho, 52k plate resistance; 315 V, 225 V screen, -13 V: 34 mA,
+      2.2 mA screen, 3750 µmho, 77k; the push-pull pairs at 250 V, -15 V and 285 V, -19 V: 70 mA for two;
+      triode-connected, μ 9.8 and 0.5 mA at -36 V). Plate currents and transconductance land within 3%, plate
+      resistance within 20%, and screen current within 26%: Koren's screen equation is its weak spot.
+      tests/test_tubes.py checks the fit against those figures.
+    mu: 10.0
+    ex: 1.238
+    kg1: 1444
+    kg2: 6760
+    kp: 56.86
+    kvb: 46.53
+    rgi: 1000
+    ccg: 15.0e-12     # the TAD 6V6GT-CZ datasheet's maximum interelectrode capacitances
+    cpg: 0.9e-12
+    ccp: 10.0e-12
   6L6GC:
     about: The beam power tube behind the American clean sound, from Fender's bigger amps on.
     mu: 8.7
@@ -228,10 +247,11 @@ transformer:
   1750H:
     about: >
       Hammond's replacement output transformer for the Fender Deluxe Reverb: 6.6k plate to plate (centre tapped)
-      to an 8 ohm speaker, 20 W, for a pair of 6V6s. Everything below is from Hammond's datasheet: 28.72 to 1,
-      428 ohms across the whole primary, 0.41 ohms secondary, 21.4 H primary inductance and 27.36 mH leakage.
+      to an 8 ohm speaker, 20 W, for a pair of 6V6s. Everything below is from Hammond's datasheet: 6600 to 8 ohms
+      (28.72 to 1), 428 ohms across the whole primary, 0.41 ohms secondary, 21.4 H primary inductance and 13.54 mH
+      leakage across the whole primary (1 kHz, secondary shorted).
     henries: 21.4                 # the whole primary, plate to plate
-    coupling: 0.99936             # sqrt(1 - 27.36 mH / 21.4 H)
+    coupling: 0.999684            # sqrt(1 - 13.54 mH / 21.4 H)
     windings:
       plate1: { turns: 0.5, ohms: 214 }       # one 6V6's half of the primary, to the centre tap
       plate2: { turns: 0.5, ohms: 214 }       # the other half, centre tap to the other plate

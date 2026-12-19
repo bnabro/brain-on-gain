@@ -88,8 +88,7 @@ modules:
         kind: circuit
       - lesson: tone-stack
         kind: circuit
-      - title: The power amp and output transformer
-        summary: Push-pull power tubes, bias, and the transformer that matches them to the speaker.
+      - lesson: power-amp
         kind: circuit
       - title: Fix an amp
         summary: Hum, crackle, no sound and blown fuses, troubleshooting a whole amp safely.

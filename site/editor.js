@@ -25,8 +25,9 @@ const KINDS = { // what each toolbar part places
   input: { prefix: "IN", name: "Guitar input", make: () => ({ kind: "input", name: "Guitar" }) },
   source: { prefix: "HT", name: "High-voltage supply", make: () => ({ kind: "source", value: 250, name: "High-voltage supply" }) },
 };
-const KIND_NAMES = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.name])), inductor: "Coil" };
-const kindName = (p) => (p.kind === "source" && p.value <= 9 ? "Reference voltage" : KIND_NAMES[p.kind]);
+// Kinds the course circuits use that the toolbar doesn't place: they open, show and simulate, but aren't offered
+const KIND_NAMES = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.name])), inductor: "Coil", transformer: "Transformer" };
+const kindName = (p) => (p.kind === "source" && p.value < 0 ? "Bias supply" : p.kind === "source" && p.value <= 9 ? "Reference voltage" : KIND_NAMES[p.kind]);
 const CENTRED = ["transistor", "opamp", "triode", "pentode"]; // placed by their middle (`at`), and can't be turned
 const HT_VALUES = [100, 150, 200, 250, 300, 350, 400, 450]; // the editor's high-voltage supply, in volts
 // Where a part's pins are on the real thing, from the catalog (see site/pins.js).
@@ -67,6 +68,11 @@ function clean(d) {
     const q = { kind: p.kind };
     for (const k of ["value", "position"]) if (k in p) { if (!num(p[k])) bad(`${pid} has a ${k} that isn't a number`); q[k] = p[k]; }
     for (const k of ["taper", "type", "stand_in", "name", "why", "part"]) if (typeof p[k] === "string") q[k] = p[k].slice(0, 400);
+    if (p.kind === "transformer" && p.windings !== undefined) {
+      const have = Object.keys(cat.transformer[q.part]?.simulation.windings || {});
+      if (!Array.isArray(p.windings) || !p.windings.length || !p.windings.every((w) => have.includes(w))) bad(`${pid} has windings its transformer doesn't`);
+      q.windings = [...p.windings];
+    }
     if (SEMIS.includes(p.kind)) {
       if (q.part && !cat[p.kind][q.part]) bad(`there's no ${p.kind} ${q.part} in the catalog`);
       if (!q.part) { if (p.model && typeof p.model === "object") q.model = p.model; else bad(`${pid} has no part number`); }
@@ -93,7 +99,7 @@ const fromLesson = (l) => { // a course circuit, as a design
   const parts = {};
   for (const [pid, p] of Object.entries(l.circuit.parts)) {
     const q = { kind: p.kind };
-    for (const k of ["value", "taper", "position", "stand_in", "type", "name", "why"]) if (k in p) q[k] = p[k];
+    for (const k of ["value", "taper", "position", "stand_in", "type", "name", "why", "windings"]) if (k in p) q[k] = p[k];
     if (SEMIS.includes(p.kind)) { q.part = P.partNumber(cat, p); if (!q.part) q.model = p.model; }
     parts[pid] = q;
   }
@@ -117,6 +123,10 @@ function simPart(pid, p) {
       : p.kind === "triode" ? { plate: 0, grid: 0, cathode: 0 } : p.kind === "pentode" ? { plate: 0, screen: 0, grid: 0, cathode: 0 } : [0, 0] };
   for (const k of ["value", "taper", "position", "stand_in", "type", "part"]) if (k in p) q[k] = p[k];
   if (SEMIS.includes(p.kind)) q.model = (p.part && cat[p.kind][p.part]?.simulation) || p.model;
+  if (p.kind === "transformer") { // two pins per winding it uses: each one's start, then its end
+    q.windings = p.windings || Object.keys(q.model.windings);
+    q.pins = q.windings.flatMap(() => [0, 0]);
+  }
   if (p.kind === "input") q.value = 1;
   const where = pinoutOf(p);
   if (where) q.pinout = where;
@@ -615,7 +625,11 @@ function inspector() {
     h += `<div class="field"><label for="f-taper">Taper</label><select id="f-taper" data-field="taper">${Object.entries(cat.pot.tapers).map(([k, letter]) => `<option value="${k}"${k === (p.taper || "linear") ? " selected" : ""}>${letter}: ${k}</option>`).join("")}</select></div>`;
     h += `<p class="small">The knob itself is under the circuit's knobs, below.</p>`;
   } else if (p.kind === "battery") h += field("Voltage", "value", options(cat.battery.values, p.value, (v) => P.show("battery", v)));
-  else if (SEMIS.includes(p.kind)) {
+  else if (p.kind === "transformer") { // its windings are wired in by the lesson, so it can't be swapped for another
+    const e = cat.transformer[p.part];
+    if (e) h += `<p class="small">${esc(e.description)}. ${esc(e.note || "")}</p>`;
+    h += `<p class="small">The editor can't place transformers yet, or swap this one: its windings are wired as the lesson drew them. <b>A real one carries hundreds of volts.</b></p>`;
+  } else if (SEMIS.includes(p.kind)) {
     const list = Object.keys(cat[p.kind]), e = cat[p.kind][p.part];
     h += `<div class="field"><label for="f-part">Part</label><select id="f-part" data-field="part">${p.part ? "" : `<option value="">${esc(p.model?.name || "?")}</option>`}${list.map((n) => `<option value="${n}"${n === p.part ? " selected" : ""}>${n}</option>`).join("")}</select></div>`;
     if (e) h += `<p class="small">${esc(e.description)}. ${esc(e.note || "")}</p>`;
@@ -628,7 +642,8 @@ function inspector() {
   else if (p.kind === "source" && p.value > 9) {
     h += field("Voltage", "value", options(HT_VALUES.includes(p.value) ? HT_VALUES : [...HT_VALUES, p.value].sort((a, b) => a - b), p.value, (v) => `${v} V`));
     h += `<p class="small">An ideal high-voltage supply, so you can study a tube stage on its own. A real amp makes it from the wall socket with a transformer, a rectifier and big filter capacitors. It isn't on the parts list. <b>Hundreds of volts can kill:</b> on a real amp, this is the part of the circuit to treat with the most respect.</p>`;
-  } else if (p.kind === "source") h += `<p class="small">An ideal ${+p.value.toPrecision(3)} V supply, so the lessons can skip building one. A real pedal makes it from the battery with two resistors and a capacitor, as in lesson 10. It isn't on the parts list.</p>`;
+  } else if (p.kind === "source" && p.value < 0) h += `<p class="small">An ideal ${+p.value.toPrecision(3)} V supply that holds the power tubes' grids below their cathodes. A real amp makes it from its own winding on the power transformer, a rectifier and a filter. It isn't on the parts list.</p>`;
+  else if (p.kind === "source") h += `<p class="small">An ideal ${+p.value.toPrecision(3)} V supply, so the lessons can skip building one. A real pedal makes it from the battery with two resistors and a capacitor, as in lesson 10. It isn't on the parts list.</p>`;
   if (p.kind === "pot" || SEMIS.includes(p.kind)) h += self.Pins.explain({ ...p, pinout: pinoutOf(p) }, g.unit);
   h += `<p class="row">${g.from ? `<button data-act="rotate">Turn</button>` : ""}<button data-act="delete">Delete ${esc(pid)}</button></p>`;
   el.innerHTML = h;
@@ -659,7 +674,7 @@ function parts() {
     rows.map((r) => `<tr><td>${r.quantity}</td><td><b>${esc(r.part)}</b></td><td>${esc(r.description)}${r.note ? `<br><span class="small">${esc(r.note)}</span>` : ""}</td><td>${esc(r.refs.join(", "))}</td></tr>`).join("") + `</tbody></table>`
     : `<p class="small">No parts yet.</p>`;
   $("csv").disabled = !rows.length;
-  const off = Object.entries(design.parts).filter(([, p]) => !P.isPart(p)).map(([pid, p]) => p.kind === "input" ? `${pid} (your guitar)` : p.kind === "source" && p.value > 9 ? `${pid} (an ideal high-voltage supply; a real amp builds one from a transformer, rectifier and filter capacitors)` : p.kind === "source" ? `${pid} (an ideal reference; see lesson 10 to build one)` : `${pid} (a stand-in)`);
+  const off = Object.entries(design.parts).filter(([, p]) => !P.isPart(p)).map(([pid, p]) => p.kind === "input" ? `${pid} (your guitar)` : p.kind === "source" && p.value > 9 ? `${pid} (an ideal high-voltage supply; a real amp builds one from a transformer, rectifier and filter capacitors)` : p.kind === "source" && p.value < 0 ? `${pid} (an ideal bias supply; a real amp builds one from a transformer winding, a rectifier and a filter)` : p.kind === "source" ? `${pid} (an ideal reference; see lesson 10 to build one)` : `${pid} (a stand-in)`);
   $("notlisted").textContent = `Not on the list: ${off.length ? off.join(", ") + ", and " : ""}the jacks, footswitch, battery clip, enclosure and wire.`;
 }
 function curve() {

@@ -304,15 +304,21 @@
 
   function solveDense(J, d, n) { // Gaussian elimination with partial pivoting, in place: d becomes the answer
     for (let k = 0; k < n; k++) {
-      let p = k;
-      for (let q = k + 1; q < n; q++) if (Math.abs(J[q * n + k]) > Math.abs(J[p * n + k])) p = q;
-      if (p !== k) { for (let c = 0; c < n; c++) { const t = J[k * n + c]; J[k * n + c] = J[p * n + c]; J[p * n + c] = t; } const t = d[k]; d[k] = d[p]; d[p] = t; }
+      const kk = k * n;
+      let p = k, big = Math.abs(J[kk + k]);
+      for (let q = k + 1; q < n; q++) { const a = Math.abs(J[q * n + k]); if (a > big) { big = a; p = q; } }
+      if (p !== k) {
+        const pp = p * n;
+        for (let c = k; c < n; c++) { const t = J[kk + c]; J[kk + c] = J[pp + c]; J[pp + c] = t; } // columns before k are already zero
+        const t = d[k]; d[k] = d[p]; d[p] = t;
+      }
+      const inv = 1 / J[kk + k], dk = d[k];
       for (let q = k + 1; q < n; q++) {
-        const f = J[q * n + k] / J[k * n + k];
-        if (f) { for (let c = k; c < n; c++) J[q * n + c] -= f * J[k * n + c]; d[q] -= f * d[k]; }
+        const qq = q * n, f = J[qq + k] * inv;
+        if (f !== 0) { for (let c = k + 1; c < n; c++) J[qq + c] -= f * J[kk + c]; d[q] -= f * dk; }
       }
     }
-    for (let k = n - 1; k >= 0; k--) { let s = d[k]; for (let c = k + 1; c < n; c++) s -= J[k * n + c] * d[c]; d[k] = s / J[k * n + k]; }
+    for (let k = n - 1; k >= 0; k--) { const kk = k * n; let s = d[k]; for (let c = k + 1; c < n; c++) s -= J[kk + c] * d[c]; d[k] = s / J[kk + k]; }
   }
 
   /* The same, faster, for stepping through sound. Parts idle in the last step stay out of Newton's
@@ -320,7 +326,7 @@
      (a diode starts conducting, an op amp hits a limit), it joins and the step is solved again.
      Returns false if it couldn't settle, so the caller can solve every part together instead. */
   function step(net, F, m, base, v, cur, slope, work) {
-    const K = net.N.length, off = m - K, { J, d, evals, limits, on, fixed, act, start, owner } = work;
+    const K = net.N.length, off = m - K, { J, d, evals, limits, on, fixed, act, start, owner, col, gain } = work;
     let settled = false;
     for (let attempt = 0; attempt < K + 1; attempt++) {
       let converged = false;
@@ -335,17 +341,26 @@
       for (let it = 0; it < 60 && n; it++) {
         work.iterations++;
         for (let k = 0; k < K; k++) if (on[k]) evals[k](v, cur, slope);
+        for (let j = 0; j < n; j++) { const b = act[j]; col[j] = off + owner[b]; gain[j] = slope[b]; }
         for (let i = 0; i < n; i++) {
-          const row = act[i] * m + off;
+          const row = act[i] * m, ii = i * n;
           let s = fixed[i];
-          for (let k = 0; k < K; k++) if (on[k]) s += F[row + k] * cur[k];
-          for (let j = 0; j < n; j++) { const b = act[j]; J[i * n + j] = (i === j ? 1 : 0) - F[row + owner[b]] * slope[b]; }
+          for (let k = 0; k < K; k++) if (on[k]) s += F[row + off + k] * cur[k];
+          for (let j = 0; j < n; j++) J[ii + j] = -F[row + col[j]] * gain[j];
+          J[ii + i] += 1;
           d[i] = v[act[i]] - s;
         }
         solveDense(J, d, n);
-        let worst = 0;
-        for (let i = 0; i < n; i++) { const a = act[i], next = limits[a](v[a] - d[i], v[a]); worst = Math.max(worst, Math.abs(next - v[a])); v[a] = next; }
-        if (worst < 1e-6) { converged = true; break; }
+        let worst = 0, moved = 0, limited = false;
+        for (let i = 0; i < n; i++) {
+          const a = act[i], want = v[a] - d[i], next = limits[a](want, v[a]);
+          if (next !== want) limited = true;
+          worst = Math.max(worst, Math.abs(next - v[a])); moved = Math.max(moved, Math.abs(slope[a] * d[i])); v[a] = next;
+        }
+        // Newton converges quadratically: what's left after a correction is roughly the correction squared, times the
+        // curve's bend. Once a full (unclipped) correction is under 1 mV and moves no current by 10 µA, what's left is
+        // around a microvolt, so there's no need to spend a second solve confirming it.
+        if (worst < 1e-6 || (worst < 1e-3 && moved < 1e-5 && !limited)) { converged = true; break; }
       }
       if (!n) converged = true;
       if (!converged) return false;
@@ -373,7 +388,7 @@
   const scratch = (net, W) => {
     const K = net.N.length, R = net.rowsN, off = W.length ? W[0].length - K : 0, { start, owner } = net;
     return { J: new Float64Array(R * R), r: new Float64Array(R), d: new Float64Array(R), act: new Int32Array(R), iterations: 0, fallbacks: 0, split: 0, unsettled: 0,
-             on: new Uint8Array(K), fixed: new Float64Array(R), start, owner,
+             on: new Uint8Array(K), fixed: new Float64Array(R), col: new Int32Array(R), gain: new Float64Array(R), start, owner,
              evals: net.N.map((e, k) => (v, cur, slope) => e.law(v, start[k], cur, slope, k)), limits: net.N.flatMap((e) => e.limits),
              // how strongly each part's current moves any controlling voltage (a transistor's
              // forward current mostly moves its other junction, not its own)
