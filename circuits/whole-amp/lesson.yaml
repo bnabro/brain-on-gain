@@ -1,0 +1,523 @@
+# Module 3, lesson 5. Steps are shown at both depths unless they say `depth: engineer`.
+# `engineer:` sections and `predict:` questions only appear at the Engineer depth. A step with a `scope` shows the
+# voltages over time with a steady tone going in, instead of the curve (see site/lessonkit.js).
+# Anything in {braces} is worked out from the circuit, so it's always true.
+
+id: whole-amp
+number: 5
+title: How an amp works
+summary: Preamp, tone stack, phase inverter, power amp and speaker, all together, and the loop that ties them.
+listen: dry
+input_volts: 0.2        # a guitar's pickups, played firmly
+
+controls:
+  VOLUME: { label: Volume, min: 0.05, max: 1, show: knob, low: "0", high: "10" }
+  TREBLE: { label: Treble, min: 0, max: 1, show: knob, low: "0", high: "10" }
+  BASS: { label: Bass, min: 0, max: 1, show: knob, low: "0", high: "10" }
+
+curve: { min: 0, max: 50 }
+
+steps:
+  - id: path
+    nav: The whole path
+    title: From your guitar to the speaker
+    parts: [V1, TREBLE, VOLUME, V2, RMIX, V3, V4, V5, V6, OT]
+    set: { VOLUME: 0.3, TREBLE: 0.5, BASS: 0.5 }
+    lead: >
+      Everything from the last four lessons, joined up the way Fender joined it in the Deluxe Reverb. Across the top,
+      the <b>preamp</b>: a 12AX7 gain stage, the tone stack, the volume knob and a second gain stage. Along the bottom,
+      the <b>phase inverter</b> and the <b>power amp</b>: the 12AT7 splitting the signal in two, the pair of 6V6s, the
+      output transformer and the speaker. And one wire you haven't seen yet, running from the speaker back to the
+      phase inverter.
+    now: >
+      At 1 kHz, the signal at the speaker is {ratio(1000)|times} as big as the one from your guitar. With the volume
+      on {VOLUME * 10|n}, that's about {(ratio(1000) * 0.2) ^ 2 / 16|n} watts from a guitar playing firmly.
+    try: Play the riff, then turn the volume up a little at a time. Somewhere around 5 it stops being clean.
+    after:
+      - title: What's left out
+        text: >
+          A real Deluxe Reverb has a second channel with reverb and vibrato, and its own power supply. The second channel
+          is silent here, so all it does is drain away some of this one through its mixing resistor. The supply is ideal:
+          the power supply lesson showed how a real one is built, and why it sags when the amp is pushed.
+
+  - id: stages
+    nav: Stage by stage
+    title: Gain, loss, gain
+    parts: [V1, CT, TREBLE, V2, RMIX, RMR, V3]
+    set: { VOLUME: 0.3, TREBLE: 0.5, BASS: 0.5 }
+    lead: >
+      Follow a 1 kHz note through the amp. Each tube stage multiplies it. In between, the tone stack and the volume
+      knob throw most of it away, and the channel mixer throws away half of what's left. An amp is built with far
+      more gain than it needs, so the knobs have something to take away.
+    now: >
+      After the first stage the note is {ratio(1000, "a1p")|times} as big as it went in. After the tone stack and the
+      volume knob it's {ratio(1000, "gv")|times}. The second stage brings it up to {ratio(1000, "a2p")|times}, and
+      after the mixer it's {ratio(1000, "ga")|times}. The phase inverter hands each power tube
+      {ratio(1000, "xa")|times}, and the speaker gets {ratio(1000)|times}.
+    try: Turn the treble and bass and watch where in the chain the curve changes. Only the tone stack shapes it.
+    engineer:
+      - title: Why not one big stage
+        text: >
+          A single triode gives about 60 times at most, and the tone stack wastes most of it on purpose. Stages in a row
+          multiply: two 12AX7 stages and the phase inverter could give tens of thousands of times, far more than the power
+          tubes need. That spare gain is what lets the tone stack, the volume and the mixer all take their share.
+    predict:
+      ask: >
+        The mixer is two 220k resistors: this channel's, and the silent reverb channel's, whose far end is as good as
+        ground. What fraction of the second stage's signal reaches the phase inverter's input capacitor?
+      answer: 220 / (220 + 220)
+      unit: n
+      check: ratio(1000, "mj") / ratio(1000, "mx")
+      agree: 0.1
+      explain: >
+        Half: {answer|n}. The simulation says {check|n}. It's a plain divider, and almost nothing else loads it,
+        because the phase inverter's input barely draws any current.
+
+  - id: volume
+    nav: Volume
+    title: The volume knob is a drive knob
+    parts: [VOLUME, V2]
+    controls: [VOLUME]
+    set: { VOLUME: 0.3, TREBLE: 0.5, BASS: 0.5 }
+    compare: { labels: [Your setting, On 6], settings: { VOLUME: 0.6 } }
+    scope: { seconds: 0.15, tone: 400, window: [0.14, 0.15], show: [spk], labels: { spk: The speaker } }
+    lead: >
+      The volume knob sits in the middle of the preamp, before the second stage. So it doesn't just set how loud the
+      amp is: it sets how hard everything after it is pushed. Turned up, the second stage, the phase inverter and the
+      power tubes all get a bigger signal, and sooner or later one of them runs out of room.
+    now: >
+      With a steady 400 Hz note, the speaker swings {(high("spk") - low("spk")) / 2|volts} either way, about
+      {(high("spk") - low("spk")) ^ 2 / 64|n} watts. On 6 it would swing {(high("spk", "compare") - low("spk", "compare")) / 2|volts}.
+    try: Sweep the volume from 1 to 10. The swing grows, then stops growing and flattens.
+    after:
+      - title: Why old amps have no master volume
+        text: >
+          With only this knob, the only way to hear the power tubes break up is to turn the whole amp up loud. Amps from
+          the 1970s on added a <b>master volume</b> after the preamp, so the preamp could be pushed hard at a quiet
+          level. It sounds different, because a different stage is doing the distorting.
+
+  - id: breakup
+    nav: What breaks up first
+    title: Which stage runs out of room first
+    parts: [V5, V6, V3, V4, V2]
+    controls: [VOLUME]
+    set: { VOLUME: 0.6, TREBLE: 0.5, BASS: 0.5 }
+    compare: { labels: [Your setting, On 3], settings: { VOLUME: 0.3 } }
+    scope: { seconds: 0.15, tone: 400, window: [0.14, 0.15], show: [xa, xb], labels: { xa: First power tube's grid, xb: Second power tube's grid } }
+    lead: >
+      In a Deluxe Reverb it's the power tubes. Their grids are biased at {BIAS|volts}, so once the phase inverter
+      swings them more than that either way, each tube spends part of every wave switched fully off, or pulled up to
+      where its grid starts drawing current. That's the sound people buy these amps for: the power section breaking up.
+    now: >
+      Each power tube's grid swings {(high("xa") - low("xa")) / 2|volts} either way, against {-BIAS|volts} of bias.
+      The phase inverter's plate swings between {low("pa")|volts} and {high("pa")|volts}, and the second preamp
+      stage's between {low("a2p")|volts} and {high("a2p")|volts}.
+    try: >
+      Turn the volume up to 10 and watch the phase inverter's plate: around 8 it starts to flatten too. The second
+      preamp stage is the last to go.
+    engineer:
+      - title: Headroom, stage by stage
+        text: >
+          Each stage can only swing so far before its tube cuts off or saturates: the preamp stages about 50 volts either
+          way, the phase inverter about 90, the power tubes' grids about their bias. Divide each by the gain from the
+          guitar to that stage, and the smallest answer is the stage that clips first. In this amp that's the power tubes,
+          by a long way. Amps built to break up in the preamp, like most high-gain amps, put more gain stages in front, so
+          the preamp runs out first.
+
+  - id: feedback
+    nav: Feedback
+    title: The wire from the speaker
+    parts: [RNF, RFB, CGB, RTL]
+    set: { VOLUME: 0.3, TREBLE: 0.5, BASS: 0.5 }
+    compare: { labels: [With feedback, Without], settings: { RNF: 1G } }
+    real: true
+    lead: >
+      The 820 ohm resistor carries a little of the speaker's voltage back to the phase inverter, where it lands on the
+      grid that subtracts. So the amp keeps comparing what comes out with what went in, and partly corrects the
+      difference: <b>negative feedback</b>. It costs gain, but whatever the power tubes and transformer add that wasn't
+      in the signal is partly cancelled: some hum, a looser bass, a harsher edge.
+    now: >
+      Without the feedback the amp would be {abs(change(1000))|dbabs} louder at 1 kHz. That's light, as feedback goes.
+      Fender's bigger amps have 100 ohms in place of the 47, to make up for their 4 and 2 ohm speakers, which have
+      less voltage to send back.
+    try: Compare the two curves, then listen to both. Without feedback it's louder, rawer, and breaks up sooner.
+    after:
+      - title: Wired backwards
+        text: >
+          Replace the output transformer and connect its secondary the wrong way round, and the feedback adds instead of
+          subtracting. This amp would get about 6 dB louder and ring, and an amp with more feedback squeals on its own.
+          That's the first thing to check when an amp howls after a new transformer. Swapping the speaker's own two
+          wires doesn't do it: the feedback is taken from the transformer, before the speaker.
+    predict:
+      ask: >
+        The 820 ohm and 47 ohm resistors make a divider from the speaker to ground. What fraction of the speaker's
+        voltage reaches the bottom of the tail?
+      answer: 47 / (820 + 47)
+      unit: n
+      check: ratio(1000, "fb") / ratio(1000)
+      agree: 0.05
+      explain: >
+        47 ÷ 867 is {answer|n}, about a twentieth. The simulation agrees: {check|n}.
+
+  - id: tone
+    nav: Tone in context
+    title: The tone stack in a whole amp
+    parts: [TREBLE, BASS, RM]
+    controls: [TREBLE, BASS]
+    set: { VOLUME: 0.3, TREBLE: 0.5, BASS: 0.5 }
+    compare: { labels: [Your setting, Treble and bass on 10], settings: { TREBLE: 1, BASS: 1 } }
+    lead: >
+      The same tone stack as two lessons ago, with the middle knob replaced by a fixed 6.8k resistor, as Fender did on
+      the Deluxe Reverb. The curve has the same scoop in the middle, now carried through every stage after it.
+    now: >
+      The bass at 100 Hz comes out at {gain(100)|db} and the treble at 3 kHz at {gain(3000)|db}, the middle at 1 kHz at
+      {gain(1000)|db}.
+    try: Turn the bass up with the volume high and listen to the low notes break up first. The power tubes clip on whatever is biggest.
+drawing:
+  size: [1240, 1080]
+  wires:
+  - [190, 760, 230, 760]
+  - [140, 620, 140, 600, 460, 600, 460, 620]
+  - [280, 600, 280, 620]
+  - [280, 690, 280, 710]
+  - [460, 660, 460, 710]
+  - [280, 810, 280, 830, 460, 830, 460, 810]
+  - [210, 840, 210, 900, 370, 900]
+  - [510, 760, 580, 760]
+  - [540, 840, 540, 900, 370, 900]
+  - [280, 700, 340, 700, 340, 670, 660, 670]
+  - [460, 700, 620, 700, 620, 940, 660, 940]
+  - [720, 670, 760, 670]
+  - [720, 940, 760, 940]
+  - [740, 750, 740, 860]
+  - [740, 800, 680, 800]
+  - [870, 600, 870, 580, 1020, 580, 1020, 730, 1040, 730]
+  - [870, 870, 870, 850, 1040, 850]
+  - [1040, 790, 950, 790]
+  - [950, 690, 950, 860]
+  - [920, 760, 950, 760]
+  - [950, 630, 930, 630, 930, 650]
+  - [950, 920, 930, 920]
+  - [1120, 760, 1160, 760]
+  - [1120, 820, 1160, 820]
+  - [580, 830, 580, 1050]
+  - [60, 70, 60, 40, 900, 40]
+  - [130, 240, 130, 210, 160, 210]
+  - [230, 210, 280, 210]
+  - [330, 110, 330, 160]
+  - [330, 130, 480, 130]
+  - [330, 260, 330, 280]
+  - [330, 270, 400, 270, 400, 290]
+  - [480, 90, 480, 150]
+  - [560, 90, 600, 90, 600, 110]
+  - [600, 210, 600, 270]
+  - [480, 220, 480, 380, 500, 380]
+  - [480, 250, 500, 250]
+  - [580, 250, 600, 250]
+  - [600, 340, 600, 400]
+  - [580, 380, 600, 380]
+  - [600, 470, 600, 490]
+  - [660, 160, 760, 160]
+  - [900, 110, 900, 160]
+  - [900, 260, 900, 280]
+  - [900, 270, 970, 270, 970, 290]
+  - [900, 130, 960, 130]
+  - [1110, 130, 1200, 130, 1200, 515, 100, 515, 100, 760, 130, 760]
+  - [1150, 130, 1150, 150]
+  - [1150, 220, 1150, 240]
+  - [1160, 760, 1200, 760, 1200, 1050, 1080, 1050]
+  - [1000, 1050, 420, 1050, 420, 960, 370, 960]
+  dots:
+  - [210, 760]
+  - [280, 600]
+  - [280, 700]
+  - [370, 830]
+  - [370, 900]
+  - [460, 700]
+  - [540, 760]
+  - [740, 670]
+  - [740, 800]
+  - [740, 940]
+  - [950, 760]
+  - [950, 790]
+  - [1040, 790]
+  - [370, 960]
+  - [580, 1050]
+  - [1160, 760]
+  - [250, 210]
+  - [330, 130]
+  - [330, 270]
+  - [480, 130]
+  - [480, 250]
+  - [600, 250]
+  - [600, 360]
+  - [600, 380]
+  - [330, 40]
+  - [900, 130]
+  - [900, 270]
+  - [1150, 130]
+  grounds:
+  - [140, 680]
+  - [680, 860]
+  - [870, 720]
+  - [870, 990]
+  - [920, 810]
+  - [1160, 820]
+  - [370, 1020]
+  - [60, 130]
+  - [130, 300]
+  - [250, 310]
+  - [330, 350]
+  - [400, 350]
+  - [600, 490]
+  - [760, 260]
+  - [900, 350]
+  - [970, 350]
+  - [1150, 300]
+  parts:
+    PIS:
+      from: [140, 620]
+      to: [140, 680]
+      short: PI supply
+      label: [-24, 0, end]
+    CPI:
+      from: [130, 760]
+      to: [190, 760]
+      short: CPI
+    RGA:
+      from: [210, 760]
+      to: [210, 840]
+      short: RGA
+      label: [-16, 0, end]
+    V3:
+      at: [280, 760]
+      short: V3a
+    V4:
+      at: [460, 760]
+      short: V3b
+      flip: true
+      label: [-44, 24, end]
+    RPA:
+      from: [280, 620]
+      to: [280, 690]
+      short: RPA
+      label: [-16, 0, end]
+    RPB:
+      from: [460, 620]
+      to: [460, 660]
+      short: RPB
+    RKK:
+      from: [370, 830]
+      to: [370, 900]
+      short: RKK
+    RTL:
+      from: [370, 900]
+      to: [370, 960]
+      short: Tail
+    RGB:
+      from: [540, 760]
+      to: [540, 840]
+      short: RGB
+      label: [-14, 0, end]
+    CGB:
+      from: [580, 760]
+      to: [580, 830]
+      short: CGB
+    CPA:
+      from: [660, 670]
+      to: [720, 670]
+      short: CPA
+    CPB:
+      from: [660, 940]
+      to: [720, 940]
+      short: CPB
+      label: [0, 32, middle]
+    RBA:
+      from: [740, 670]
+      to: [740, 750]
+      short: RBA
+      label: [12, 0, start]
+    RBB:
+      from: [740, 940]
+      to: [740, 860]
+      short: RBB
+      label: [12, 0, start]
+    BIAS:
+      from: [680, 800]
+      to: [680, 860]
+      short: Bias
+      label: [-24, 0, end]
+    RSA:
+      from: [760, 670]
+      to: [810, 670]
+      short: RSA
+    RSB:
+      from: [760, 940]
+      to: [810, 940]
+      short: RSB
+      label: [0, 32, middle]
+    V5:
+      at: [870, 660]
+      short: V5
+      label: [-50, 70, end]
+    V6:
+      at: [870, 930]
+      short: V6
+      label: [-50, 70, end]
+    RS1:
+      from: [950, 690]
+      to: [950, 630]
+      short: RS1
+      label: [12, 0, start]
+    RS2:
+      from: [950, 860]
+      to: [950, 920]
+      short: RS2
+      label: [12, 0, start]
+    HT:
+      from: [920, 760]
+      to: [920, 810]
+      short: B+
+      label: [-24, 0, end]
+    OT:
+      at: [1080, 790]
+      left: 2
+      short: OT
+      tags: []
+      label: [0, -96, middle]
+    SPK:
+      from: [1160, 760]
+      to: [1160, 820]
+      short: Speaker
+    RFB:
+      from: [370, 960]
+      to: [370, 1020]
+      short: '47'
+      label: [-16, 0, end]
+    RNF:
+      from: [1080, 1050]
+      to: [1000, 1050]
+      short: Feedback
+    PRE:
+      from: [60, 70]
+      to: [60, 130]
+      short: Preamp supply
+      label: [26, 0, start]
+    IN:
+      from: [130, 240]
+      to: [130, 300]
+      short: Guitar
+      label: [-28, 0, end]
+    RS:
+      from: [160, 210]
+      to: [230, 210]
+      short: RS
+    RG:
+      from: [250, 210]
+      to: [250, 310]
+      short: RG
+      label: [-16, 10, end]
+    V1:
+      at: [330, 210]
+      short: V1a
+    RA1:
+      from: [330, 40]
+      to: [330, 110]
+      short: RA1
+    RK1:
+      from: [330, 280]
+      to: [330, 350]
+      short: RK1
+      label: [-16, 0, end]
+    CK1:
+      from: [400, 290]
+      to: [400, 350]
+      short: CK1
+    CT:
+      from: [480, 90]
+      to: [560, 90]
+      short: Treble cap
+    RT:
+      from: [480, 150]
+      to: [480, 220]
+      short: Slope
+      label: [-16, 0, end]
+    CB:
+      from: [500, 250]
+      to: [580, 250]
+      short: Bass cap
+    CM:
+      from: [500, 380]
+      to: [580, 380]
+      short: Mid cap
+    TREBLE:
+      from: [600, 210]
+      to: [600, 110]
+      short: Treble
+      wiper:
+        side: right
+        reach: 660
+        then:
+        - [660, 160]
+      label: [-18, 0, end]
+    BASS:
+      from: [600, 270]
+      to: [600, 340]
+      short: Bass
+      wiper:
+        side: right
+        reach: 640
+        then:
+        - [640, 360]
+        - [600, 360]
+      label: [-18, 0, end]
+    RM:
+      from: [600, 400]
+      to: [600, 470]
+      short: Mid
+      label: [-18, 0, end]
+    VOLUME:
+      from: [760, 260]
+      to: [760, 160]
+      short: Volume
+      wiper:
+        side: right
+        reach: 800
+        then:
+        - [800, 210]
+        - [850, 210]
+      label: [-14, 0, end]
+    V2:
+      at: [900, 210]
+      short: V1b
+    RA2:
+      from: [900, 40]
+      to: [900, 110]
+      short: RA2
+    RK2:
+      from: [900, 280]
+      to: [900, 350]
+      short: RK2
+      label: [-16, 0, end]
+    CK2:
+      from: [970, 290]
+      to: [970, 350]
+      short: CK2
+    CC:
+      from: [960, 130]
+      to: [1030, 130]
+      short: CC
+    RMIX:
+      from: [1030, 130]
+      to: [1110, 130]
+      short: Mix
+    RMR:
+      from: [1150, 150]
+      to: [1150, 220]
+      short: Reverb mix
+      label: [12, 0, start]
+    CMR:
+      from: [1150, 240]
+      to: [1150, 300]
+      short: CMR
+      label: [12, 0, start]

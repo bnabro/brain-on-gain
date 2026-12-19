@@ -206,3 +206,7 @@ output: spk
 # grids. Little flows back from the power tubes that way until their grids are driven positive; tests/test_blocks.py
 # holds the split against the whole circuit at every drive the lesson uses.
 split: [xa, xb]
+
+# Stepped twice per sample rather than four times: the power tubes and transformer round everything off, so it's within
+# 0.02% of stepping eight times even flat out. tests/test_blocks.py holds it there.
+oversample: 2

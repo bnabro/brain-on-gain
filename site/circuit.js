@@ -464,6 +464,9 @@
      (gear) method that ngspice uses here. Returns the output and any `watch`ed points, in volts,
      and whether an op amp ran into its supply limit. */
   function run(doc, settings, input, rate, over, resample, watch = [], keep = []) { // keep: points to hand back unresampled, a value per step
+    // A circuit can ask to be stepped more or less finely than usual (`oversample:` in its circuit.yaml; tests/test_blocks.py
+    // holds each choice against stepping eight times per sample)
+    if (resample?.at && doc.oversample && doc.oversample !== over) { over = doc.oversample; resample = resample.at(over); }
     const net = pieces(doc, settings), h = 1 / (rate * over), points = [doc.output, ...watch, ...keep];
     const op = settle(net, points);
     const { W, K, R, nc, ns } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points, (l) => (1.5 * l) / h, (l) => l / h), rows = W.length, m = W[0].length;

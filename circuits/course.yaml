@@ -71,8 +71,15 @@ modules:
       practice amp's transistors to tube amps with hundreds of volts inside, and how to work on
       one safely.
     lessons:
-      - title: How an amp works
-        summary: Preamp, tone stack, power amp and speaker, what each stage does, and why it takes so many.
+      - lesson: power-supply
+        kind: circuit
+      - lesson: triode-stage
+        kind: circuit
+      - lesson: tone-stack
+        kind: circuit
+      - lesson: power-amp
+        kind: circuit
+      - lesson: whole-amp
         kind: circuit
       - title: Staying safe around high voltage
         summary: >
@@ -81,14 +88,6 @@ modules:
         kind: bench
       - title: A solid-state amp
         summary: Transistors and op amps doing the whole job, as in most practice amps.
-        kind: circuit
-      - lesson: power-supply
-        kind: circuit
-      - lesson: triode-stage
-        kind: circuit
-      - lesson: tone-stack
-        kind: circuit
-      - lesson: power-amp
         kind: circuit
       - title: Fix an amp
         summary: Hum, crackle, no sound and blown fuses, troubleshooting a whole amp safely.

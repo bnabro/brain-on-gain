@@ -183,6 +183,10 @@ def test_every_lesson_step_makes_sound(page, site, lesson, depth):
         hear(page, f"{lesson} ({depth}), {step}")
         if page.is_visible("#ab-without"):
             page.click("#ab-without")
+            if page.is_checked("#real"):
+                # Real volume plays the quieter version at its true level, which can be 30 dB down (your guitar
+                # straight in, next to a 12AX7's gain): too quiet for this meter. Check it loudness-matched instead.
+                page.click("#real")
             hear(page, f"{lesson} ({depth}), {step}, compared")
             page.click("#ab-with")
     assert not errors, f"{lesson} ({depth}): {errors[:3]}"

@@ -47,7 +47,21 @@ def number(value):
 
 
 def load(name):
-    return check(yaml.safe_load((CIRCUITS / name / "circuit.yaml").read_text()))
+    return check(yaml.load((CIRCUITS / name / "circuit.yaml").read_text(), Loader=Strict))
+
+
+class Strict(yaml.SafeLoader):
+    """YAML that refuses a key given twice. Plain YAML keeps the last one, so two parts given the same name would
+    silently become one."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key, _ in node.value:
+            k = self.construct_object(key, deep=deep)
+            if k in seen:
+                raise CircuitError(f"{k} is given twice (line {key.start_mark.line + 1})")
+            seen.add(k)
+        return super().construct_mapping(node, deep)
 
 
 def models():
@@ -119,6 +133,8 @@ def check(doc):
         raise CircuitError("the circuit needs exactly one input (or none, if it runs from the wall)")
     if doc.get("output") not in seen:
         raise CircuitError("output must name a point in the circuit")
+    if doc.get("oversample") not in (None, 2, 3, 4, 8):
+        raise CircuitError("oversample: steps per sample must be 2, 3, 4 or 8")
     for n in doc.get("split", []):  # where the browser may solve the circuit in blocks (see blocks() in site/circuit.js)
         if n not in seen or n == GROUND or n == doc["output"]:
             raise CircuitError(f"split: {n!r} must be a point in the circuit other than gnd and the output")
@@ -375,6 +391,8 @@ def for_browser(doc):
            "diodes": {name: {"name": name, **m} for name, m in diodes.items()}, "transistors": transistors}
     if doc.get("split"):
         out["split"] = list(doc["split"])
+    if doc.get("oversample"):
+        out["oversample"] = int(doc["oversample"])
     kinds = {p["kind"] for p in doc["parts"].values()} & set(TUBES)
     if kinds:  # every tube of each kind used, so a lesson can swap one for another
         out["tubes"] = {k: {name: tube(k, name) for name in library[k]} for k in sorted(kinds)}

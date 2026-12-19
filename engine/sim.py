@@ -26,8 +26,11 @@ def run_text(text, tag, analysis, vectors):
     WORK.mkdir(exist_ok=True)
     out = WORK / f"{tag}.raw"
     out.unlink(missing_ok=True)
+    # rshunt: a million-megohm leak from every point to ground, as every real board and capacitor has. Without it a
+    # point joined to the rest only through capacitors (the whole amp's channel mixer) has no DC level at all, ngspice
+    # can't find the circuit's resting state, and what it falls back to is wrong. Far too small to change anything else.
     text += "\n".join([
-        ".options method=gear reltol=1e-3 abstol=1e-11 vntol=1e-7", ".control", "set filetype=binary",
+        ".options rshunt=1e12 method=gear reltol=1e-3 abstol=1e-11 vntol=1e-7", ".control", "set filetype=binary",
         analysis, f"write {out} {' '.join(vectors)}", ".endc", ".end", ""])
     deck = WORK / f"{tag}.cir"
     deck.write_text(text)

@@ -254,6 +254,20 @@ loads at those points, including the next tubes' grids (with their stoppers), wh
 driven positive. A supply that only sets the DC level at a cut point (the bias) doesn't make the earlier
 block run again. `tests/test_blocks.py` holds every split circuit against the same circuit solved all
 at once, at every setting its lesson uses (within 0.5%; the power amp is within 0.12%).
+A circuit can also ask to be stepped fewer times per sample than the usual four (`oversample: 2` or `3`), which is
+proportionally faster. Tubes and transformers round off their peaks, so there's little far above hearing to fold back:
+the power amp steps twice per sample and the whole amp three times. `tests/test_blocks.py` holds each choice against
+stepping eight times per sample, at every setting its lesson uses (within 0.5%; both amps are within 0.15%).
+
+The lesson page renders a riff in slices on several cores at once (`slices` in `site/sound.js`). Each slice starts
+half a second early from the same input, so every capacitor has settled into the state it would be in had the riff
+played straight through. `tests/test_blocks.py` checks every lesson's riff, seams included.
+
+Every ngspice run adds a 10^12 ohm leak from each point to ground (`rshunt` in `engine/sim.py`), as every real board
+has. Without it, a point joined to the rest only through capacitors (the whole amp's channel mixer) has no DC level,
+and ngspice's fallback resting state is wrong. Circuit files refuse a part name given twice: plain YAML keeps the
+last one silently.
+
 The tests catch unconnected pins, unknown parts and missing explanations.
 
 Both lessons are solved from these files. The original `stage.cir` stays as the reference
