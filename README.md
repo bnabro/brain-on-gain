@@ -38,7 +38,9 @@ taken from the makers' datasheets, with a `pin_note` wherever makers disagree. T
 a 12AX7) give a pin for each half, and a drawing picks its half with `unit: 2`. Tubes and op amps
 show those numbers beside their leads, and tapping any such part, in a lesson or the editor,
 shows the real part with each leg labelled (`site/pins.js`). Tube circuits get 630 V film
-capacitors (`type: high voltage`), because a pedal's 63 V parts would fail there.
+capacitors (`type: high voltage`), and 500 V silver mica for small values (`type: silver mica`),
+because a pedal's 63 V parts would fail there. A capacitor type can list the values it's made in
+(`values:`) instead of a whole E series.
 
 A test checks every course circuit against the catalog. Parts that aren't really parts (the
 pickup, cables, the amp's input, switches modelled as 1 Ω or 1 GΩ) say what they stand for

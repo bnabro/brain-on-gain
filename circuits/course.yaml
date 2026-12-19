@@ -87,8 +87,7 @@ modules:
         kind: circuit
       - lesson: triode-stage
         kind: circuit
-      - title: The tone stack
-        summary: Bass, middle and treble knobs that all change each other, and why.
+      - lesson: tone-stack
         kind: circuit
       - title: The power amp and output transformer
         summary: Push-pull power tubes, bias, and the transformer that matches them to the speaker.
