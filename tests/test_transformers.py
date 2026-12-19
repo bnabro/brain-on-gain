@@ -1,0 +1,114 @@
+"""Transformers and the wall socket (site/circuit.js against ngspice, which runs the same coupled
+coils): a Fender output transformer driving a speaker, and a power supply rectifying the mains."""
+import copy
+
+import numpy as np
+import pytest
+
+from engine import circuit
+from engine.sim import run_text
+from tests.test_circuit_file import FREQS, browser, db
+from tests.test_tubes import sound
+
+RATE = 48000
+
+OUTPUT = circuit.check({
+    "title": "A 1750H output transformer driven from one plate, into a speaker",
+    "parts": {
+        "IN": {"kind": "input", "pins": ["drive", "gnd"]},
+        "RD": {"kind": "resistor", "value": 3.3e3, "pins": ["drive", "a"]},  # roughly a power tube's plate resistance
+        "T1": {"kind": "transformer", "model": "1750H", "pins": ["a", "gnd", "gnd", "b", "spk", "gnd"]},
+        "RB": {"kind": "resistor", "value": 100e3, "pins": ["b", "gnd"]},  # the other plate, idle
+        "SPK": {"kind": "resistor", "value": 8, "pins": ["spk", "gnd"]},
+    },
+    "output": "spk",
+})
+
+SUPPLY = circuit.check({
+    "title": "A full-wave power supply on a 290DX",
+    "parts": {
+        "WALL": {"kind": "mains", "value": 120, "pins": ["line", "gnd"]},
+        "PT": {"kind": "transformer", "model": "290DX", "windings": ["primary", "high1", "high2"],
+               "pins": ["line", "gnd", "ra", "ct", "ct", "rb"]},
+        "RCT": {"kind": "resistor", "value": 1, "pins": ["ct", "gnd"]},  # the centre tap to ground, through a sense resistor
+        "D1": {"kind": "diode", "model": "1N4007", "pins": ["ra", "plus"]},
+        "D2": {"kind": "diode", "model": "1N4007", "pins": ["rb", "plus"]},
+        "C1": {"kind": "capacitor", "value": 32e-6, "pins": ["plus", "gnd"]},
+        "LOAD": {"kind": "resistor", "value": 3.3e3, "pins": ["plus", "gnd"]},  # about 130 mA: a pair of power tubes and a preamp
+    },
+    "output": "plus",
+})
+
+
+def spice_curve(text, tag):
+    f, v = run_text(text, tag, "ac dec 400 30 16k", ["v(spk)"])
+    return np.exp(np.interp(np.log(FREQS), np.log(f.real), np.log(abs(v))))
+
+
+def test_the_output_transformer_curve_matches_ngspice():
+    want = spice_curve(circuit.netlist(OUTPUT), "ot_curve")
+    got = browser({"doc": circuit.for_browser(OUTPUT), "settings": {}, "freqs": list(FREQS)})["gain"]
+    assert np.max(abs(db(got) - db(want))) < .05
+
+
+def test_the_output_transformer_matches_the_datasheet():
+    """Half the primary against the speaker is 14.36 to 1 (28.72 for the whole), so 8 ohms looks like
+    8 × 14.36² = 1650 ohms to the plate driving it: mid-band, the speaker gets that divider's share,
+    divided by the turns ratio. Inductance rolls off the lows, leakage the highs."""
+    got = browser({"doc": circuit.for_browser(OUTPUT), "settings": {}, "freqs": [40, 1000, 15000]})["gain"]
+    n = 28.72 / 2
+    reflected = 8 * n ** 2
+    want = reflected / (3.3e3 + 214 + reflected + 0.41 * n ** 2) / n
+    assert got[1] == pytest.approx(want, rel=.02)
+    assert got[0] < got[1] and got[2] < got[1]
+
+
+def test_the_output_transformer_sounds_like_ngspice():
+    error, peak = sound(OUTPUT, 40, "ot_sound", probe="spk")
+    assert error < .02
+
+
+def supply(doc, seconds, tag):
+    n = int(seconds * RATE)
+    t, v = run_text(circuit.netlist(doc), tag, f"tran {1 / RATE:.9g} {seconds:.9g} 0 {1 / RATE:.9g}", ["v(plus)"])
+    want = np.interp(np.arange(n) / RATE, t, v)
+    got = np.array(browser({"doc": circuit.for_browser(doc), "settings": {}, "input": [0.0] * n, "oversample": False})["out"])
+    return got, want
+
+
+def test_the_power_supply_matches_ngspice():
+    """Switched on at t = 0 with the capacitor empty: the charge-up, then the ripple."""
+    got, want = supply(SUPPLY, .25, "supply")
+    assert np.max(abs(got - want)) < .005 * want.max()
+
+
+def test_the_power_supply_does_what_a_power_supply_does():
+    got, _ = supply(SUPPLY, .25, "supply_check")
+    settled = got[int(.15 * RATE):]
+    peak = 1.05 * 325 * 2 ** .5  # what half the high-voltage winding swings to with no load
+    assert .8 * peak < settled.mean() < .95 * peak  # a little below the peak: winding resistance and the load
+    assert 20 < np.ptp(settled) < 40  # about current ÷ (120 Hz × capacitance): 0.12 A ÷ (120 × 32 µF) = 31 V
+    ripple = settled.max() - settled.min()  # recharged 120 times a second, sagging in between
+    lighter = copy.deepcopy(SUPPLY)
+    lighter["parts"]["LOAD"]["value"] = 33e3
+    light, _ = supply(lighter, .25, "supply_light")
+    assert light[int(.15 * RATE):].mean() > settled.mean() + 10  # less current drawn, less sag
+    assert np.ptp(light[int(.15 * RATE):]) < ripple / 3  # and less ripple
+
+
+def test_a_transformer_needs_two_pins_per_winding_and_real_windings():
+    bad = copy.deepcopy(SUPPLY)
+    bad["parts"]["PT"]["windings"] = ["primary", "high1", "nonsense"]
+    with pytest.raises(circuit.CircuitError, match="windings must be from"):
+        circuit.check(bad)
+    bad = copy.deepcopy(SUPPLY)
+    bad["parts"]["PT"]["pins"] = bad["parts"]["PT"]["pins"][:4]
+    with pytest.raises(circuit.CircuitError, match="list of 6 pins"):
+        circuit.check(bad)
+
+
+def test_the_parts_list_has_the_transformer_and_rectifiers_but_not_the_wall():
+    from engine import catalog
+    rows = {r["part"]: r["refs"] for r in catalog.bom(SUPPLY)}
+    assert rows["290DX"] == ["PT"] and rows["1N4007"] == ["D1", "D2"]
+    assert not any("WALL" in refs for refs in rows.values())

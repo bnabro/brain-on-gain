@@ -3,8 +3,8 @@
    tests/test_editor.py checks this against for every lesson. `cat` is dist/catalog.json. */
 (function (root) {
   // Parts bought by part number, each tied to a simulation model: semiconductors and tubes.
-  const SEMICONDUCTORS = ["diode", "transistor", "opamp", "triode", "pentode"], LIMIT = 1e-6;
-  const ORDER = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "triode", "pentode", "battery"];
+  const SEMICONDUCTORS = ["diode", "transistor", "opamp", "triode", "pentode", "transformer"], LIMIT = 1e-6; // (and other parts bought by part number)
+  const ORDER = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "triode", "pentode", "transformer", "battery"];
   const same = (a, b) => Math.abs(a - b) <= LIMIT * Math.max(Math.abs(a), Math.abs(b));
   const g4 = (x) => String(Number(x.toPrecision(4))); // Python's "{:.4g}" for the numbers we print
 
@@ -40,7 +40,7 @@
     return Object.keys(cat[part.kind]).find((n) => cat[part.kind][n].model === String(model)) ?? null;
   }
   // Not on the parts list: the guitar, the ideal 4.5 V reference, and stand-ins for things outside the pedal.
-  const isPart = (part) => part.kind !== "input" && part.kind !== "source" && !part.stand_in;
+  const isPart = (part) => !["input", "source", "mains"].includes(part.kind) && !part.stand_in;
 
   // Why a part isn't something you can buy, or null.
   function problem(cat, pid, part) {

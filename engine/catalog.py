@@ -6,10 +6,10 @@ from functools import lru_cache
 
 import yaml
 
-from engine.circuit import CIRCUITS, CircuitError, models, number, opamp_parts, tube
+from engine.circuit import CIRCUITS, CircuitError, models, number, opamp_parts, transformer, tube
 
 SEMICONDUCTORS = ("diode", "transistor", "opamp")
-NUMBERED = SEMICONDUCTORS + ("triode", "pentode")  # bought by part number, each tied to a simulation model
+NUMBERED = SEMICONDUCTORS + ("triode", "pentode", "transformer")  # bought by part number, each tied to a simulation model
 LIMIT = 1e-6  # values match when they agree to a millionth
 
 
@@ -102,7 +102,7 @@ def pin_problems():
     """Pinouts that don't add up: a circuit pin left out, a pin number used twice or off the package."""
     from engine.circuit import KINDS
     c, problems = load(), []
-    entries = [("pot", "pot", c["pot"])] + [(k, name, e) for k in NUMBERED if k != "diode" for name, e in c[k].items()]  # parts with three or more pins
+    entries = [("pot", "pot", c["pot"])] + [(k, name, e) for k in NUMBERED if k not in ("diode", "transformer") for name, e in c[k].items()]  # parts with three or more pins (transformers have colour-coded leads instead)
     for kind, name, e in entries:
         if "package" not in e:
             if not e.get("pin_note"):
@@ -132,8 +132,8 @@ def pin_problems():
 
 
 def is_part(part):
-    """Whether a part belongs on a parts list: not the signal source, the ideal 4.5 V reference, or a stand-in."""
-    return part["kind"] not in ("input", "source") and not part.get("stand_in")
+    """Whether a part belongs on a parts list: not the signal source, the ideal 4.5 V reference, the wall socket, or a stand-in."""
+    return part["kind"] not in ("input", "source", "mains") and not part.get("stand_in")
 
 
 def problem(pid, part):
@@ -221,7 +221,7 @@ def bom(doc):
             shared = "One chip holds both " + " and ".join(r["refs"]) if len(r["refs"]) == 2 else f"Each chip holds {per} of these"
             r["note"] = (r["note"] + " " if r["note"] else "") + shared + "."
         out.append(r)
-    order = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "triode", "pentode", "battery"]
+    order = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "triode", "pentode", "transformer", "battery"]
     return sorted(out, key=lambda r: (order.index(r["kind"]), r["refs"][0]))
 
 
@@ -232,6 +232,8 @@ def simulation(kind, model):
         return {"name": str(model), **opamp_parts(m)}
     if kind in ("triode", "pentode"):
         return tube(kind, model)
+    if kind == "transformer":
+        return transformer(model)
     return {"name": str(model), **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
 
 

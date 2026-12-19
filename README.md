@@ -213,6 +213,17 @@ Parts can be resistors, capacitors, inductors (coils), pots (`pins: [end, wiper,
 diodes, NPN and PNP transistors, and op amps (models in `circuits/models.yaml`).
 Op amps include their speed limit and the point where they run out of battery.
 
+Transformers are windings on one core (`kind: transformer`, a `model` from `circuits/models.yaml`,
+and two pins per winding, start then end, for the `windings` the circuit uses). Each winding is a
+coil behind its resistance, and every pair is linked by the model's `coupling`, worked out from
+the datasheet's leakage inductance where there is one: the same coupled coils ngspice runs
+(`K` lines). The 1750H output transformer is all datasheet numbers; the 290DX power
+transformer's ratings are Hammond's, but its resistances and coupling are typical values,
+because Hammond doesn't publish them. The wall socket is `kind: mains` (volts RMS, `freq` 60
+unless it says), and a circuit run from the wall needs no guitar input.
+`tests/test_transformers.py` holds both against ngspice, and a supply's ripple and sag against
+the textbook.
+
 Tubes are `triode` (`pins: {plate, grid, cathode}`) and `pentode` (`pins: {plate, screen, grid,
 cathode}`), using Norman Koren's models: plate current, screen current, grid current when the
 grid goes positive, and the capacitances between the electrodes. The models are for 12AX7, 12AT7,
