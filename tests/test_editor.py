@@ -20,6 +20,9 @@ from engine.sim import ROOT
 from tests.test_site import HEARD, LISTEN, browser, site  # noqa: F401  (fixtures)
 
 LESSONS = sorted(p.parent.name for p in CIRCUITS.glob("*/lesson.yaml"))
+# The editor shows sound and a frequency curve, so it can't show a circuit run from the wall yet
+# (a power supply): those lessons don't offer to open in it.
+EDITABLE = [n for n in LESSONS if not any(p["kind"] == "mains" for p in lessons.load(n)[1]["parts"].values())]
 DRAFT = "brainongain.editor"
 
 
@@ -174,7 +177,7 @@ def test_a_part_left_hanging_is_pointed_out(editor):
     assert complete(editor)
 
 
-@pytest.mark.parametrize("name", LESSONS)
+@pytest.mark.parametrize("name", EDITABLE)
 def test_every_course_circuit_opens_complete_with_its_parts_list(editor, site, name):
     editor.goto(site + f"editor.html?open={name}", wait_until="domcontentloaded")
     editor.wait_for_function("document.querySelector('#status').textContent.startsWith('Opened from the course')")

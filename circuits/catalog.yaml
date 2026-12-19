@@ -15,6 +15,13 @@ resistor:
   from: 1
   to: 10M
   description: Metal film resistor, 1%, 1/4 W
+  types:  # for where a 1/4 W resistor would cook: a part says `type: 2 W`
+    2 W:
+      series: E12
+      from: 10
+      to: 1M
+      description: Metal oxide resistor, 5%, 2 W
+      note: For power supplies and anywhere high voltage meets a low resistance. A 1/4 W part here would overheat.
 
 # A capacitor's type follows its value unless the part says `type:`:
 # below 1 nF ceramic, 1 nF to 1 µF film, above 1 µF electrolytic.
@@ -41,6 +48,10 @@ capacitor:
     to: 1u
     description: Film capacitor, polypropylene, 630 V
     note: For tube circuits, where a capacitor can sit at hundreds of volts. The pedal parts above would fail.
+  high voltage electrolytic:
+    values: [8u, 10u, 16u, 22u, 32u, 33u, 47u, 50u, 100u]  # the values amp builders stock
+    description: Aluminium electrolytic capacitor, 500 V
+    note: Polarised, and it holds a dangerous charge after the amp is off. The stripe marks the negative leg.
   silver mica:
     values: [47p, 100p, 120p, 220p, 250p, 330p, 470p, 500p, 680p, 1n]  # the values amp builders stock
     description: Silver mica capacitor, 500 V

@@ -30,6 +30,7 @@ def check(lesson, doc):
     settable = set(parts) | {k + ".track" for k in knobs}  # an input's "value" is how hard it pushes
     swappable = {pid: p["kind"] for pid, p in parts.items() if p["kind"] in ("transistor", "diode", "triode", "pentode")}
     settable |= {pid + ".model" for pid in swappable}
+    settable |= {pid + ".off" for pid, p in parts.items() if p["kind"] == "mains"}  # seconds until the wall is switched off
     library = circuit.models()
 
     def known(key, value):  # a part swapped for one the models file doesn't have
@@ -52,6 +53,27 @@ def check(lesson, doc):
         for f in ([] if tone is None else tone if isinstance(tone, list) else [tone]):
             if not isinstance(f, int) or f <= 0 or 48000 % f:
                 raise CircuitError(f"{at}: a tone must be a whole number of Hz that divides 48000 evenly, not {f}")
+    nodes = {n for p in parts.values() for n in (p["pins"].values() if isinstance(p["pins"], dict) else p["pins"])}
+    wall = any(p["kind"] == "mains" for p in parts.values())
+    if lesson.get("listen", "dry") not in ("dry", "distorted", "none"):
+        raise CircuitError("listen must be dry, distorted or none")
+    for step in lesson["steps"]:  # a scope: the circuit over time, from switching on
+        scope = step.get("scope", lesson.get("scope"))
+        if wall and not scope:
+            raise CircuitError(f"{where(step)}: a circuit run from the wall is shown on a scope: give the lesson or step a scope")
+        if not scope:
+            continue
+        seconds = float(scope.get("seconds", 0))
+        if not 0 < seconds <= 6:
+            raise CircuitError(f"{where(step)}: a scope runs for more than 0 and at most 6 seconds")
+        window = scope.get("window", [max(0, seconds - .05), seconds])
+        if not 0 <= window[0] < window[1] <= seconds:
+            raise CircuitError(f"{where(step)}: the scope's window must sit inside its {seconds} seconds")
+        for n in scope.get("show", []):
+            if n not in nodes or n == circuit.GROUND:
+                raise CircuitError(f"{where(step)}: the scope shows {n}, which isn't a point in the circuit")
+        if not scope.get("show"):
+            raise CircuitError(f"{where(step)}: say which points the scope shows")
     ids = [s["id"] for s in lesson["steps"]]
     if len(ids) != len(set(ids)):
         raise CircuitError("two steps share an id")
@@ -101,6 +123,8 @@ def for_browser(name):
         step = dict(step)
         if "set" in step:
             step["set"] = nums(step["set"])
+        if "scope" in step and lesson.get("scope"):  # a step's scope adds to the lesson's: its labels, say
+            step["scope"] = {**lesson["scope"], **step["scope"]}
         if (step.get("compare") or {}).get("settings"):
             step["compare"] = {**step["compare"], "settings": nums(step["compare"]["settings"])}
         if (step.get("predict") or {}).get("set"):

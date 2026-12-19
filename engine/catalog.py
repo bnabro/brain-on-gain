@@ -40,6 +40,8 @@ def values(kind, kind_type=None):
     c = load()
     if kind == "resistor":
         r = c["resistor"]
+        if kind_type:  # a bigger resistor: `type: 2 W`
+            return type_values(r["types"][kind_type])
         return series_values(r["series"], number(r["from"]), number(r["to"]))
     if kind == "capacitor":
         types = [kind_type] if kind_type else list(c["capacitor"])
@@ -154,6 +156,10 @@ def problem(pid, part):
         if t not in load()["capacitor"]:
             return f"{pid}: capacitors come as {', '.join(load()['capacitor'])}, not {t!r}"
         ok = values("capacitor", t)
+    elif kind == "resistor" and part.get("type"):
+        if part["type"] not in load()["resistor"].get("types", {}):
+            return f"{pid}: resistors come as 1/4 W or {', '.join(load()['resistor']['types'])}, not {part['type']!r}"
+        ok = values("resistor", part["type"])
     else:
         ok = values(kind)
     v = number(part["value"])
@@ -204,6 +210,9 @@ def bom(doc):
             entry = c["capacitor"][t]
             v = number(part["value"])
             key, row = (kind, t, round(v, 15)), {"part": show(kind, v), "description": entry["description"], "note": entry.get("note", "")}
+        elif kind == "resistor" and part.get("type"):
+            entry, v = c["resistor"]["types"][part["type"]], number(part["value"])
+            key, row = (kind, part["type"], round(v, 15)), {"part": show(kind, v), "description": entry["description"], "note": entry.get("note", "")}
         elif kind == "pot":
             v, taper = number(part["value"]), part.get("taper", "linear")
             letter = c["pot"]["tapers"][taper]
@@ -241,7 +250,8 @@ def for_browser():
     """Everything the editor needs to offer only real parts, and to simulate the ones it places."""
     c = load()
     return {
-        "resistor": {"values": values("resistor"), "description": c["resistor"]["description"]},
+        "resistor": {"values": values("resistor"), "description": c["resistor"]["description"],
+                     "types": {t: {"values": values("resistor", t), "description": e["description"], "note": e.get("note", "")} for t, e in c["resistor"].get("types", {}).items()}},
         "capacitor": {t: {"values": values("capacitor", t), "description": e["description"], "note": e.get("note", "")} for t, e in c["capacitor"].items()},
         "pot": {"values": values("pot"), "tapers": c["pot"]["tapers"], "description": c["pot"]["description"],
                 "package": c["pot"]["package"], "pins": c["pot"]["pins"]},

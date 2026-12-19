@@ -82,8 +82,7 @@ modules:
       - title: A solid-state amp
         summary: Transistors and op amps doing the whole job, as in most practice amps.
         kind: circuit
-      - title: Power supplies
-        summary: Transformer, rectifier and filter capacitors, turning the wall socket into the steady voltages an amp runs on.
+      - lesson: power-supply
         kind: circuit
       - lesson: triode-stage
         kind: circuit

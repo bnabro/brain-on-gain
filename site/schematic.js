@@ -27,6 +27,7 @@
       const [x, y] = g.at, top = [x - 50, y - 20], bottom = [x - 50, y + 20];
       return { minus: g.flip ? bottom : top, plus: g.flip ? top : bottom, out: [x + 55, y] };
     }
+    if (part.kind === "transformer") return windings(part, g).flatMap((w) => [[w.x, w.top], [w.x, w.bottom]]); // each winding's start, then end
     if (part.kind === "triode") { // plate up, grid left, cathode down. Matches draw.js.
       const [x, y] = g.at;
       return { plate: [x, y - 50], grid: [x - 50, y], cathode: [x, y + 50] };
@@ -40,6 +41,21 @@
       return [g.from, w, g.to];
     }
     return [g.from, g.to];
+  }
+
+  // Where each winding of a transformer sits, drawn at g.at: the first g.left windings (1 unless it says)
+  // on the left of the core, the rest on the right, each a coil 60 tall. Windings that meet (one's end is
+  // the next one's start, a centre tap) stack end to end; others leave a gap. Same in draw.js and schematic.js.
+  function windings(part, g) {
+    const n = part.pins.length / 2, left = g.left ?? 1, out = [];
+    for (const side of [0, 1]) {
+      const ids = [...Array(n).keys()].filter((w) => (w < left) === !side), meets = (i) => i && part.pins[2 * ids[i - 1] + 1] === part.pins[2 * ids[i]];
+      let total = 0;
+      ids.forEach((w, i) => { total += (i && !meets(i) ? 20 : 0) + 60; });
+      let y = g.at[1] - total / 2;
+      ids.forEach((w, i) => { if (i && !meets(i)) y += 20; out[w] = { side, x: g.at[0] + (side ? 40 : -40), top: y, bottom: y + 60 }; y += 60; });
+    }
+    return out;
   }
 
   function onSegment(p, a, b) {

@@ -1,0 +1,99 @@
+title: A tube amp's power supply
+about: >
+  How a tube amp turns the wall socket's 120 volts into the steady few hundred volts its tubes run on. A power
+  transformer steps the voltage up, two diodes turn it into pulses that only push one way, and big capacitors
+  fill in between the pulses. A resistor and a second capacitor smooth it again for the preamp. The tubes
+  themselves are stood in for by resistors that draw what they would.
+
+parts:
+  WALL:
+    kind: mains
+    value: 120
+    pins: [line, gnd]
+    name: The wall socket
+    why: >
+      120 volts RMS at 60 Hz, North America's mains. RMS is the steady voltage that would heat a resistor the same;
+      the wave itself swings to 1.41 times that, about 170 volts, either way, sixty times a second. In a real amp it
+      comes through the power switch and a fuse first.
+
+  PT:
+    kind: transformer
+    model: 290DX
+    windings: [primary, high1, high2]
+    pins: [line, gnd, ra, gnd, gnd, rb]
+    name: Power transformer (Hammond 290DX)
+    why: >
+      Two coils of wire on one iron core. The wall drives the primary; the changing magnetism it makes drives the
+      secondary, which has about 2.8 times as many turns on each half, so each half swings 2.8 times as far. Its
+      centre tap is grounded, so the two halves swing opposite ways. Real ones also have windings for the heaters
+      and a rectifier tube, left out here.
+
+  D1:
+    kind: diode
+    model: 1N4007
+    pins: [ra, bplus]
+    name: Rectifier diode (first half)
+    why: Lets current through only when its end of the winding swings above the supply, so it only ever pushes the supply up.
+
+  D2:
+    kind: diode
+    model: 1N4007
+    pins: [rb, bplus]
+    name: Rectifier diode (second half)
+    why: The same for the other half of the winding, which swings up while the first half swings down. Between them, the supply gets a push 120 times a second.
+
+  C1:
+    kind: capacitor
+    value: 32u
+    type: high voltage electrolytic
+    pins: [bplus, gnd]
+    name: Reservoir capacitor
+    why: >
+      Fills up on each push from the diodes and feeds the amp in between. The bigger it is, the less the voltage
+      sags between pushes. It's also what stores enough charge to kill you, long after the amp is unplugged.
+
+  RBL:
+    kind: resistor
+    value: 220k
+    type: 2 W
+    pins: [bplus, gnd]
+    name: Bleeder resistor
+    why: >
+      Slowly drains the capacitors once the amp is off, so they don't hold their charge for days. It wastes about
+      a watt while the amp is on, which is why it's a 2 watt part.
+
+  RD:
+    kind: resistor
+    value: 10k
+    type: 2 W
+    pins: [bplus, pre]
+    name: Dropping resistor
+    why: >
+      Feeds the preamp from the main supply. The preamp's current through it drops the voltage a little, and with
+      the second capacitor it forms a filter that smooths away most of what's left of the ripple.
+
+  C2:
+    kind: capacitor
+    value: 22u
+    type: high voltage electrolytic
+    pins: [pre, gnd]
+    name: Preamp filter capacitor
+    why: Holds the preamp's supply steady. The preamp turns tiny signals into big ones, so any ripple left here would come out as hum.
+
+  POWER:
+    kind: resistor
+    value: 3.3k
+    pins: [bplus, gnd]
+    name: The power tubes (stand-in)
+    stand_in: The output tubes, which draw about 120 mA from the main supply
+    why: Two power tubes and their screens draw about 120 mA from the main supply. This resistor draws the same, so the supply works as hard.
+
+  PREAMP:
+    kind: resistor
+    value: 68k
+    pins: [pre, gnd]
+    name: The preamp tubes (stand-in)
+    stand_in: The preamp tubes, which draw a few milliamps
+    why: The preamp tubes draw a few milliamps between them. This resistor draws the same.
+
+output: pre

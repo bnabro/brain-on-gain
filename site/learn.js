@@ -33,7 +33,9 @@ const hasOther = () => !!current().compare;
 const tones = () => { const t = current()?.tone ?? lesson.tone; return t == null ? null : [].concat(t); }; // a steady tone in, in Hz
 const toneRiff = () => (tones() ? "tone:" + tones().join(",") : null);
 const riffs = () => (tones() ? { [toneRiff()]: tones().length > 1 ? "The two notes" : "Pure tone", ...RIFFS } : RIFFS);
-const extra = () => ({ input_volts: lesson.input_volts, tone: tones() });
+const scope = () => current()?.scope ?? lesson.scope; // circuits run from the wall are watched over time instead
+const silent = () => lesson.listen === "none";
+const extra = () => ({ input_volts: lesson.input_volts, tone: tones(), scope: scope() });
 const env = () => K.env(doc, values, compareSettings(), extra());
 
 // ---------- sound ----------
@@ -61,6 +63,7 @@ async function loadRiff(r) {
   worker.postMessage({ riff: r, samples: x });
 }
 function ask(which) {
+  if (silent()) return;
   const by = which === "without" && current().compare?.bypass;
   const p = which === "with" ? { ...values } : compareSettings();
   if (!p && !by) { delete result[which]; delete waiting[which]; return; }
@@ -153,6 +156,8 @@ function valueText(pid) {
   if (p.kind === "transistor") { const m = doc.transistors?.[values[pid + ".model"]] || p.model; return m.short || m.type?.toUpperCase() || ""; }
   if (p.kind === "triode" || p.kind === "pentode") return values[pid + ".model"] || p.model.name; // follows a tube swap
   if (p.kind === "source" && p.value > 9) return F.volts(p.value);
+  if (p.kind === "mains") return `${F.volts(v ?? p.value)}, ${p.freq} Hz`;
+  if (p.kind === "transformer") return p.model.name;
   return "";
 }
 function drawCircuit() {
@@ -193,7 +198,43 @@ function drawSpectrum() { // the wave a steady tone comes out as, and its harmon
   const [a, b] = current().compare?.labels || ["This setting", ""];
   $("curvecap").innerHTML = `A steady ${t.map((f) => f + " Hz").join(" and ")} going in. Left, the wave that comes out; right, how strong each pitch in it is, in dB below its own loudest. White labels and dots mark the notes going in. <span style="color:${Y}">■</span> ${a}` + (theirs ? ` &nbsp;<span style="color:${OLD}">■</span> ${b}` : "");
 }
+const TRACE = [Y, "#8fd8ff", "#b9f2a1"]; // one colour per point on the scope
+function drawScope() { // the voltage at each point over time, since switching on
+  const sc = scope(), W = 600, H = 230, x0 = 52, x1 = W - 12, y0 = 12, y1 = H - 30, [t0, t1] = sc.window ?? [Math.max(0, sc.seconds - 0.05), sc.seconds];
+  const mine = K.trace(doc, values, sc), other = compareSettings(), theirs = other ? K.trace(doc, other, sc) : null, rate = mine.rate;
+  const a = Math.round(t0 * rate), b = Math.min(mine.n, Math.round(t1 * rate));
+  let lo = Infinity, hi = -Infinity;
+  for (const r of [mine, theirs].filter(Boolean)) for (const n of sc.show) for (let i = a; i < b; i++) { const v = r.waves[n][i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (sc.range) [lo, hi] = sc.range;
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((g) => (hi - lo) / g <= 6) || 1000;
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) hi = lo + step;
+  const X = (i) => x0 + ((x1 - x0) * (i - a)) / Math.max(1, b - 1 - a), Yv = (v) => y0 + ((y1 - y0) * (hi - v)) / (hi - lo);
+  const path = (w) => { // one column of the plot per couple of pixels: its lowest and highest, so the ripple's spikes survive
+    const cols = Math.min(b - a, 290), per = (b - a) / cols;
+    let d = "";
+    for (let c = 0; c < cols; c++) {
+      let mn = Infinity, mx = -Infinity;
+      for (let i = Math.floor(a + c * per); i < Math.floor(a + (c + 1) * per); i++) { mn = Math.min(mn, w[i]); mx = Math.max(mx, w[i]); }
+      const x = X(a + c * per).toFixed(1);
+      d += (c ? "L" : "M") + `${x} ${Yv(mx).toFixed(1)}` + (mn !== mx ? `L${x} ${Yv(mn).toFixed(1)}` : "");
+    }
+    return d;
+  };
+  let s = "";
+  for (let v = lo; v <= hi + 1e-9; v += step) s += ln(`M${x0} ${Yv(v)}H${x1}`, v === 0 ? "#ffffff55" : "#ffffff22", 1) + tx(x0 - 6, Yv(v) + 5, F.volts(v).replace(/^0 m?V$/, "0 V"), SOFT, "end", 12);
+  const span = t1 - t0, unit = span >= 1 ? 1 : 0.001, label = (t) => (unit === 1 ? +t.toFixed(2) + " s" : Math.round(t * 1000) + " ms");
+  for (let k = 0; k <= 4; k++) { const t = t0 + (span * k) / 4, x = x0 + ((x1 - x0) * k) / 4; s += ln(`M${x} ${y0}V${y1}`, "#ffffff22", 1) + tx(x, y1 + 18, label(t), SOFT, "middle", 12); }
+  sc.show.forEach((n, k) => { if (theirs) s += ln(path(theirs.waves[n]), OLD, 2, `stroke-dasharray="5 4"`); });
+  sc.show.forEach((n, k) => { s += ln(path(mine.waves[n]), TRACE[k % TRACE.length], k ? 2 : 3); });
+  $("curve").innerHTML = s;
+  $("curve").setAttribute("aria-label", "The voltage over time at " + sc.show.map((n) => sc.labels?.[n] ?? n).join(", "));
+  const name = (n) => sc.labels?.[n] ?? n, [mineLabel, theirLabel] = current().compare?.labels || ["", ""];
+  $("curvecap").innerHTML = `The voltage over time, from switching on, as a scope would show it. ` +
+    sc.show.map((n, k) => `<span style="color:${TRACE[k % TRACE.length]}">■</span> ${name(n)}`).join(" &nbsp;") +
+    (theirs ? ` &nbsp;<span style="color:${OLD}">┅</span> ${theirLabel}` + (mineLabel ? ` (solid: ${mineLabel})` : "") : "");
+}
 function drawCurve() {
+  if (scope()) return drawScope();
   if (tones()) return drawSpectrum();
   const W = 600, H = 230, x0 = 44, x1 = W - 10, y0 = 12, y1 = H - 30, range = current().curve ?? lesson.curve, lo = range?.min ?? -30, hi = range?.max ?? 10;
   const X = (f) => x0 + (x1 - x0) * Math.log(f / FREQS[0]) / Math.log(FREQS[FREQS.length - 1] / FREQS[0]);
@@ -268,6 +309,7 @@ function drawPlayer() {
   $("riffs").innerHTML = Object.entries(riffs()).map(([k, n]) => `<button id="riff-${k}" data-riff="${k}" aria-pressed="${k === riff}">${n}</button>`).join("");
   const labels = current().compare?.labels;
   $("ab").hidden = $("realwrap").hidden = !hasOther();
+  $("player").hidden = silent(); // nothing to hear: a power supply is watched on the scope instead
   if (labels) $("ab").innerHTML = ["with", "without"].map((k, i) => `<button id="ab-${k}" data-side="${k}" aria-pressed="${side === k}">${labels[i]}</button>`).join("");
   $("real").checked = real;
 }
@@ -355,7 +397,8 @@ fetch(`lessons/${encodeURIComponent(id)}.json`).then((r) => { if (!r.ok) throw E
     document.querySelector(".lessonbar .depth").outerHTML = `<span class="tag">An Engineer lesson</span>`;
   }
   document.title = `${lesson.title} · Your Brain on Gain`;
-  $("lessontitle").innerHTML = `${lesson.module ? `Module ${lesson.module} · ` : ""}Lesson ${lesson.number}: <b>${lesson.title}</b> · <a href="course.html">Course map</a> · <a href="editor.html?open=${encodeURIComponent(id)}">Open in the editor</a>`;
+  $("lessontitle").innerHTML = `${lesson.module ? `Module ${lesson.module} · ` : ""}Lesson ${lesson.number}: <b>${lesson.title}</b> · <a href="course.html">Course map</a>` +
+    (Object.values(doc.parts).some((p) => p.kind === "mains") ? "" : ` · <a href="editor.html?open=${encodeURIComponent(id)}">Open in the editor</a>`); // the editor can't show a circuit run from the wall yet
   worker.postMessage({ doc });
   if (lesson.tone != null) riff = "tone:" + [].concat(lesson.tone).join(","); // tone lessons start on the tone
   setDepth(depth);

@@ -169,6 +169,14 @@ def test_every_lesson_step_makes_sound(page, site, lesson, depth):
     page.wait_for_selector("#steps button")
     if page.locator(f"#depth-{depth}").count():  # Engineer-only lessons have no depth switch
         page.click(f"#depth-{depth}")
+    if page.locator("#player").is_hidden():  # nothing to hear (a power supply): every step shows its scope instead
+        for step in page.locator("#steps button").all_inner_texts():
+            page.click(f"#steps button:text-is('{step}')")
+            assert page.locator("#curve path").count() > 5 and "The voltage over time" in page.inner_text("#curvecap"), step
+            assert "{" not in page.inner_text("#panel"), step
+        assert not page.locator("text=Open in the editor").count()
+        assert not errors, f"{lesson} ({depth}): {errors[:3]}"
+        return
     page.click("#play")
     for step in page.locator("#steps button").all_inner_texts():
         page.click(f"#steps button:text-is('{step}')")

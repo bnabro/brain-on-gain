@@ -48,7 +48,7 @@
     const k = part.kind;
     if (SEMICONDUCTORS.includes(k)) return partNumber(cat, part) ? null : `${pid} isn't a part in the catalog`;
     if (k === "inductor") return `${pid}: the catalog has no inductors yet`;
-    const list = k === "capacitor" ? cat.capacitor[capacitorType(part)]?.values : cat[k]?.values;
+    const list = k === "capacitor" ? cat.capacitor[capacitorType(part)]?.values : k === "resistor" && part.type ? cat.resistor.types?.[part.type]?.values : cat[k]?.values;
     if (!list) return `${pid}: there's no ${k} like that in the catalog`;
     if (!list.some((o) => same(o, part.value))) return `${pid}: ${show(k, part.value)} isn't a value you can buy`;
     if (k === "pot" && !((part.taper || "linear") in cat.pot.tapers)) return `${pid}: pots come with tapers ${Object.keys(cat.pot.tapers).join(", ")}`;
@@ -68,6 +68,9 @@
       } else if (kind === "capacitor") {
         const t = capacitorType(part), e = cat.capacitor[t];
         key = `${kind}|${t}|${part.value.toPrecision(12)}`; row = { part: show(kind, part.value), description: e.description, note: e.note || "" };
+      } else if (kind === "resistor" && part.type) { // a bigger resistor, like 2 W
+        const e = cat.resistor.types[part.type];
+        key = `${kind}|${part.type}|${part.value.toPrecision(12)}`; row = { part: show(kind, part.value), description: e.description, note: e.note || "" };
       } else if (kind === "pot") {
         const taper = part.taper || "linear", letter = cat.pot.tapers[taper];
         key = `${kind}|${Math.round(part.value)}|${taper}`; row = { part: letter + show(kind, part.value), description: `${cat.pot.description}, ${taper} taper`, note: "" };
