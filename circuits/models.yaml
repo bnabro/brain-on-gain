@@ -31,6 +31,14 @@ diode:
     cjo: 4.0e-12     # junction capacitance, farads
     m: 0.4
     tt: 20.0e-9
+  1N4007:
+    about: >
+      A 1 amp, 1000 volt rectifier diode, the usual solid-state rectifier in tube amps. Values from the
+      1N4007 SPICE model that has circulated since it was published with early PSpice libraries.
+    is: 7.02767e-9
+    n: 1.80803
+    rs: 0.0341512
+    cjo: 10.0e-12
   red-led:
     about: A red LED. Needs about three times the voltage of a silicon diode before it conducts.
     is: 1.0e-18
@@ -210,3 +218,38 @@ pentode:
     ccg: 14.0e-12
     cpg: 0.85e-12
     ccp: 12.0e-12
+
+# Transformers: windings on one core. `turns` is each winding's turns relative to the first one listed
+# (so also its voltage relative to it), `ohms` its DC resistance, `henries` the inductance a winding
+# with turns: 1 would have, and `coupling` how completely the windings share their magnetism:
+# coupling = sqrt(1 - leakage inductance / inductance). A winding's start is its first pin, so every
+# winding's voltage rises from its first pin to its second at the same moment.
+transformer:
+  1750H:
+    about: >
+      Hammond's replacement output transformer for the Fender Deluxe Reverb: 6.6k plate to plate (centre tapped)
+      to an 8 ohm speaker, 20 W, for a pair of 6V6s. Everything below is from Hammond's datasheet: 28.72 to 1,
+      428 ohms across the whole primary, 0.41 ohms secondary, 21.4 H primary inductance and 27.36 mH leakage.
+    henries: 21.4                 # the whole primary, plate to plate
+    coupling: 0.99936             # sqrt(1 - 27.36 mH / 21.4 H)
+    windings:
+      plate1: { turns: 0.5, ohms: 214 }       # one 6V6's half of the primary, to the centre tap
+      plate2: { turns: 0.5, ohms: 214 }       # the other half, centre tap to the other plate
+      speaker: { turns: 0.0348189, ohms: 0.41 }  # 1 / 28.72
+  290DX:
+    about: >
+      Hammond's replacement power transformer for the tweed Fender Bassman (5F6-A, lower plate volts). Hammond
+      rates it 120 V in; 650 V centre tapped at 230 mA; a 50 V bias winding; 6.3 V centre tapped at 4 A for the
+      heaters and 5 V at 3 A for a rectifier tube. Those ratings are at full load, and Hammond doesn't publish
+      winding resistances, the primary's inductance or its leakage. So the numbers below are typical for a
+      transformer this size, not measurements: turns 5% above the rated voltages (a typical difference between
+      no load and full load), and typical resistance and coupling. Treat its sag as a fair guess, not this exact part.
+    henries: 10                   # typical, not published
+    coupling: 0.999               # typical, not published: about 20 mH of leakage, seen from the primary
+    windings:
+      primary: { turns: 1, ohms: 2 }             # 120 V
+      high1: { turns: 2.84375, ohms: 45 }        # half the high-voltage winding, to its centre tap: 325 V at full load
+      high2: { turns: 2.84375, ohms: 45 }        # the other half
+      bias: { turns: 0.4375, ohms: 60 }          # 50 V at full load
+      heater: { turns: 0.055125, ohms: 0.05 }    # 6.3 V at full load
+      rectifier: { turns: 0.04375, ohms: 0.1 }   # 5 V at full load

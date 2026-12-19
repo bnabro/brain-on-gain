@@ -111,6 +111,9 @@ diode:
   LED-RED-5MM:
     model: red-led
     description: Red LED, 5 mm, diffused
+  1N4007:
+    model: 1N4007
+    description: Rectifier diode, 1 A, 1000 V
 
 transistor:
   2N5088:
@@ -245,3 +248,12 @@ pentode:
     pins: { plate: 3, screen: 4, grid: 5, cathode: 8 }
     other: { 1: Not connected (on some makes the metal ring round the base), 2: Heater, 6: Not connected, 7: Heater }
     pin_note: Pin 8 is the cathode and the beam-forming plates, joined inside.
+
+# Transformers, by Hammond part number: the replacements stocked for Fender amps.
+transformer:
+  1750H:
+    model: 1750H
+    description: Output transformer, 6.6k centre tapped to 8 ohms, 20 W (Fender Deluxe Reverb)
+  290DX:
+    model: 290DX
+    description: "Power transformer: 650 V centre tapped at 230 mA, 50 V bias, 6.3 V and 5 V (Fender 5F6-A Bassman)"

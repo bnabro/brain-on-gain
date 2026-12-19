@@ -22,9 +22,12 @@ KINDS = {
     "transistor": ("collector", "base", "emitter"),
     "triode": ("plate", "grid", "cathode"),
     "pentode": ("plate", "screen", "grid", "cathode"),  # beam power tubes (6L6, KT88) too
+    "mains": 2,  # the wall socket: value in volts RMS, and `freq` (60 Hz unless it says)
+    "transformer": None,  # two pins per winding it uses, start then end of each, in the order of `windings`
 }
 TUBES = ("triode", "pentode")
-NEEDS_VALUE = {"resistor", "capacitor", "inductor", "battery", "source", "pot"}
+NEEDS_VALUE = {"resistor", "capacitor", "inductor", "battery", "source", "pot", "mains"}
+LEAK = 1e9  # ohms from each transformer winding to ground, as site/circuit.js
 TAPERS = {"linear", "audio", "reverse"}  # B, A and C on a pot's label
 SMALLEST_OHMS = 1  # a pot turned all the way still has about an ohm of contact
 
@@ -63,6 +66,14 @@ def check(doc):
         if kind not in KINDS:
             raise CircuitError(f"{pid}: unknown kind {kind!r}; use one of {', '.join(KINDS)}")
         want, pins = KINDS[kind], p.get("pins")
+        if kind == "transformer":
+            if str(p.get("model")) not in library.get("transformer", {}):
+                raise CircuitError(f"{pid}: no transformer model {p.get('model')!r} in models.yaml")
+            have = library["transformer"][str(p["model"])]["windings"]
+            used = p.get("windings", list(have))
+            if not used or any(w not in have for w in used):
+                raise CircuitError(f"{pid}: windings must be from {', '.join(have)}")
+            want = 2 * len(used)
         if isinstance(want, int):
             if not isinstance(pins, list) or len(pins) != want:
                 raise CircuitError(f"{pid}: a {kind} needs a list of {want} pins")
@@ -103,8 +114,9 @@ def check(doc):
     if loose:
         raise CircuitError("these points only touch one part, so nothing flows through them: "
                            + ", ".join(f"{n} ({who[0]})" for n, who in loose.items()))
-    if sum(p["kind"] == "input" for p in parts.values()) != 1:
-        raise CircuitError("the circuit needs exactly one input")
+    inputs, mains = (sum(p["kind"] == k for p in parts.values()) for k in ("input", "mains"))
+    if inputs > 1 or (inputs == 0 and not mains):
+        raise CircuitError("the circuit needs exactly one input (or none, if it runs from the wall)")
     if doc.get("output") not in seen:
         raise CircuitError("output must name a point in the circuit")
     return doc
@@ -166,6 +178,10 @@ def netlist(doc, changes=None, source="", title=None):
             lines.append(f"L{pid} {node(pins[0])} {node(pins[1])} {v[pid]:.9g}")
         elif k in ("battery", "source"):
             lines.append(f"V{pid} {node(pins[0])} {node(pins[1])} DC {v[pid]:.9g}")
+        elif k == "mains":
+            lines.append(f"V{pid} {node(pins[0])} {node(pins[1])} DC 0 SIN(0 {v[pid] * 2 ** .5:.9g} {float(p.get('freq', 60)):.9g})")
+        elif k == "transformer":
+            lines += transformer_lines(pid, p, node)
         elif k == "input":
             lines.append(source.replace("IN+", node(pins[0])).replace("IN-", node(pins[1]))
                          if source else f"V{pid} {node(pins[0])} {node(pins[1])} DC 0 AC 1")
@@ -199,6 +215,26 @@ def netlist(doc, changes=None, source="", title=None):
     for m in sorted(used):
         lines += opamp_subckt(m, lib[m])
     return "\n".join(lines) + "\n"
+
+
+def transformer(name):
+    """A transformer's model as the browser's solver takes it: numbers only."""
+    m = models()["transformer"][str(name)]
+    return {"name": str(name), "henries": float(m["henries"]), "coupling": float(m["coupling"]),
+            "windings": {w: {"turns": float(x["turns"]), "ohms": float(x["ohms"])} for w, x in m["windings"].items()}}
+
+
+def transformer_lines(pid, p, node):
+    """Each winding a resistor and a coil, every pair of coils coupled: K = coupling. The same as site/circuit.js."""
+    m = transformer(p["model"])
+    used, lines, coils = p.get("windings", list(m["windings"])), [], []
+    for n, name in enumerate(used):
+        w, a, b, inner = m["windings"][name], node(p["pins"][2 * n]), node(p["pins"][2 * n + 1]), f"{pid}_{n}"
+        lines += [f"R{pid}w{n} {a} {inner} {max(w['ohms'], 1e-3):.9g}", f"R{pid}leak{n} {inner} 0 {LEAK:.9g}",
+                  f"L{pid}_{n} {inner} {b} {m['henries'] * w['turns'] ** 2:.9g}"]
+        coils.append(f"L{pid}_{n}")
+    lines += [f"K{pid}_{x}_{y} {coils[x]} {coils[y]} {m['coupling']:.9g}" for x in range(len(coils)) for y in range(x + 1, len(coils))]
+    return lines
 
 
 def transistor_name(model):
@@ -314,6 +350,11 @@ def for_browser(doc):
             q["model"] = {"name": str(p["model"]), **{k: (v if isinstance(v, str) else float(v)) for k, v in m.items()}}
         if p["kind"] in TUBES:
             q["model"] = tube(p["kind"], p["model"])
+        if p["kind"] == "transformer":
+            q["model"] = transformer(p["model"])
+            q["windings"] = p.get("windings", list(q["model"]["windings"]))
+        if p["kind"] == "mains":
+            q["freq"] = float(p.get("freq", 60))
         from engine.catalog import pinout  # imported here: the catalog builds on this module
         where = pinout(p)
         if where:

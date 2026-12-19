@@ -1,6 +1,7 @@
 /* Solves any circuit described by a circuit.yaml file (sent here as JSON by build.py).
    Parts: resistors, capacitors, inductors (coils), knobs (pots), batteries, fixed sources, one input,
-   op amps, diodes, transistors (NPN and PNP), and tubes (triodes and pentodes).
+   op amps, diodes, transistors (NPN and PNP), tubes (triodes and pentodes), transformers (windings on
+   one core, as coils with mutual inductance) and the wall socket (`mains`, a sine wave in time).
    Settings: a part's id sets its value, or a knob's position from 0 to 1. "<knob>.track" sets a knob's track.
 
    This is nodal analysis, the same method ngspice uses: one equation per point in the circuit,
@@ -10,6 +11,7 @@
    The tests compare the results with ngspice, so change it with care. */
 (function (root) {
   const GROUND = "gnd", SMALLEST_OHMS = 1, VT = 0.025865, GMIN = 1e-12;
+  const LEAK = 1e9; // ohms from each transformer winding to ground: its insulation, and a reference for a floating winding
   const RAIL_DIODE = { is: 1e-12, n: 0.5, rs: 1, cjo: 0 }; // how sharply an op amp's output stops at its limit
 
   /* Each nonlinear part's law reads its controlling voltages v[at], v[at + 1], ... and writes its
@@ -85,6 +87,7 @@
   function pieces(doc, settings) {
     const v = (id) => (settings && id in settings ? settings[id] : doc.parts[id].kind === "pot" ? doc.parts[id].position : doc.parts[id].value);
     const R = [], C = [], L = [], V = [], G = [], N = [], rails = [];
+    const M = [], S = []; // coils sharing a core [coil, other coil, mutual henries]; sine sources (the wall socket)
     const junction = (p, m, outs, law, limit, id) => N.push({ ins: [[p, m]], outs, law: one(law), limits: [limit], id });
     let input = null;
     const diode = (id, anode, cathode, m) => {
@@ -100,6 +103,17 @@
       else if (p.kind === "inductor") L.push([a, b, v(id)]);
       else if (p.kind === "battery" || p.kind === "source") V.push([a, b, v(id)]);
       else if (p.kind === "input") { input = V.length; V.push([a, b, 0]); }
+      else if (p.kind === "mains") { S.push({ k: V.length, amp: v(id) * Math.SQRT2, freq: p.freq || 60 }); V.push([a, b, 0]); } // value in volts RMS, as the wall is rated
+      else if (p.kind === "transformer") { // windings on one core: each a coil behind its own resistance, all linked
+        const m = p.model, used = p.windings || Object.keys(m.windings), first = L.length;
+        used.forEach((name, w) => {
+          const wd = m.windings[name], a = p.pins[2 * w], b = p.pins[2 * w + 1], inner = `${id}.${name}`;
+          R.push([a, inner, Math.max(wd.ohms, 1e-3)]);
+          R.push([inner, GROUND, LEAK]); // windings are insulated from each other: this keeps a floating one in place
+          L.push([inner, b, m.henries * wd.turns * wd.turns]);
+        });
+        for (let x = first; x < L.length; x++) for (let y = first; y < L.length; y++) if (x !== y) M.push([x, y, m.coupling * Math.sqrt(L[x][2] * L[y][2])]);
+      }
       else if (p.kind === "pot") { // a knob is two resistors that always add up to the track
         const share = taper(p.taper, v(id)), track = (settings && settings[id + ".track"]) || p.value;
         if (a !== b) R.push([a, b, Math.max(track * share, SMALLEST_OHMS)]); // a pot with its wiper tied to one end
@@ -160,7 +174,7 @@
     const owner = new Int32Array(start[N.length]);
     N.forEach((e, k) => owner.fill(k, start[k], start[k + 1]));
     // unknowns: a voltage at each point, then the current through each source and each coil
-    return { R, C, L, V, G, N, rails, input, names, at, start, owner, rowsN: start[N.length], coil: names.length + V.length, size: names.length + V.length + L.length };
+    return { R, C, L, M, V, S, G, N, rails, input, names, at, start, owner, rowsN: start[N.length], coil: names.length + V.length, size: names.length + V.length + L.length };
   }
 
   const index = (net, name) => (name === GROUND ? -1 : net.at[name]);
@@ -194,6 +208,7 @@
       const row = net.coil + k;
       add(i(a), row, 1); add(i(b), row, -1); add(row, i(a), 1); add(row, i(b), -1); add(row, row, -coil(henries));
     });
+    for (const [k, j, henries] of net.M) add(net.coil + k, net.coil + j, -coil(henries)); // and the voltage the other windings induce
     return A;
   }
 
@@ -226,16 +241,20 @@
     const cols = [];
     const col = (fill) => { const b = new Float64Array(n); fill(b); cols.push(solve(b)); };
     col((b) => net.V.forEach(([, , volts], k) => { if (k !== net.input) b[net.names.length + k] = volts; }));
-    col((b) => { b[net.names.length + net.input] = 1; });
+    col((b) => { if (net.input !== null) b[net.names.length + net.input] = 1; }); // (a circuit run from the wall may have no input)
+    for (const { k } of net.S) col((b) => { b[net.names.length + k] = 1; }); // each sine source, scaled each step
     for (const [a, c, cap] of net.C) col((b) => { const g = histG(cap); if (i(a) >= 0) b[i(a)] += g; if (i(c) >= 0) b[i(c)] -= g; });
-    net.L.forEach(([, , henries], k) => col((b) => { b[net.coil + k] = -coilH(henries); }));
+    net.L.forEach(([, , henries], j) => col((b) => { // coil j's memory pushes on its own row, and on every coil it's linked to
+      b[net.coil + j] = -coilH(henries);
+      for (const [k, jj, m] of net.M) if (jj === j) b[net.coil + k] -= coilH(m);
+    }));
     for (const e of net.N) col((b) => { for (const [from, to, k] of e.outs) { if (i(to) >= 0) b[i(to)] += k; if (i(from) >= 0) b[i(from)] -= k; } });
     // rows: each nonlinear part's controlling voltage, what each capacitor and coil remembers
     // (its voltage, its current), then the watched points
     const rows = [...net.N.flatMap((e) => e.ins.map(([p, m]) => [i(p), i(m)])), ...net.C.map(([a, c]) => [i(a), i(c)]),
                   ...net.L.map((_, k) => [net.coil + k, -1]), ...watch.map((w) => [i(w), -1])];
     const W = rows.map(([p, m]) => Float64Array.from(cols, (z) => (p >= 0 ? z[p] : 0) - (m >= 0 ? z[m] : 0)));
-    return { W, K: net.N.length, R: net.rowsN, nc: net.C.length + net.L.length };
+    return { W, K: net.N.length, R: net.rowsN, nc: net.C.length + net.L.length, ns: net.S.length };
   }
 
   /* Find the nonlinear currents: v = base + W * law(v), by Newton's method with limited steps.
@@ -382,13 +401,14 @@
     return freqs.map((f) => {
       const w = 2 * Math.PI * f, n = net.size, re = linear(net, () => 0), im = new Float64Array(n * n);
       net.L.forEach(([, , henries], k) => { const row = net.coil + k; im[row * n + row] -= w * henries; });
+      for (const [k, j, henries] of net.M) im[(net.coil + k) * n + net.coil + j] -= w * henries;
       for (const [a, b, c] of net.C) {
         const x = index(net, a), y = index(net, b), g = w * c;
         if (x >= 0) im[x * n + x] += g; if (y >= 0) im[y * n + y] += g;
         if (x >= 0 && y >= 0) { im[x * n + y] -= g; im[y * n + x] -= g; }
       }
       const br = new Float64Array(n), bi = new Float64Array(n);
-      br[net.names.length + net.input] = 1;
+      if (net.input !== null) br[net.names.length + net.input] = 1;
       for (let k = 0; k < n; k++) { // complex elimination with partial pivoting
         let p = k, best = 0;
         for (let r = k; r < n; r++) { const m = Math.hypot(re[r * n + k], im[r * n + k]); if (m > best) { best = m; p = r; } }
@@ -422,18 +442,20 @@
   function run(doc, settings, input, rate, over, resample, watch = []) {
     const net = pieces(doc, settings), h = 1 / (rate * over), points = [doc.output, ...watch];
     const op = settle(net, points);
-    const { W, K, R, nc } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points, (l) => (1.5 * l) / h, (l) => l / h), rows = W.length, m = W[0].length;
+    const { W, K, R, nc, ns } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points, (l) => (1.5 * l) / h, (l) => l / h), rows = W.length, m = W[0].length;
+    const mem0 = 2 + ns, wave = (time, out) => { net.S.forEach((s, q) => { out[q] = s.amp * Math.sin(2 * Math.PI * s.freq * time); }); return out; }; // sine sources at a moment
+    const sines = new Float64Array(ns);
     // For the rare step that won't settle: the same circuit, stepped eight times finer with backward
     // Euler (simpler and very stable). Built only if it's ever needed.
     const SPLIT = 8, hs = h / SPLIT;
     let fine = null;
-    const fineStep = (x0, x1, out) => {
+    const fineStep = (x0, x1, out, t) => {
       fine ??= reduce(net, (c) => c / hs, (c) => c / hs, points, (l) => l / hs, (l) => l / hs).W;
       const mem = L.slice(), b = new Float64Array(rows);
       let ok = true;
       for (let s = 1; s <= SPLIT; s++) {
-        const xin = x0 + ((x1 - x0) * s) / SPLIT;
-        for (let j = 0; j < rows; j++) { const row = fine[j]; let t = row[0] + row[1] * xin; for (let c = 0; c < nc; c++) t += row[2 + c] * mem[c]; b[j] = t; }
+        const xin = x0 + ((x1 - x0) * s) / SPLIT, sw = wave((t - 1 + s / SPLIT) * h, new Float64Array(ns));
+        for (let j = 0; j < rows; j++) { const row = fine[j]; let z = row[0] + row[1] * xin; for (let q = 0; q < ns; q++) z += row[2 + q] * sw[q]; for (let c = 0; c < nc; c++) z += row[mem0 + c] * mem[c]; b[j] = z; }
         if (K && !newton(net, fine, b, v, cur, slope, 0.1, 300, work)) ok = false;
         for (let j = 0; j < rows; j++) { const row = fine[j]; let t = b[j]; for (let k = 0; k < K; k++) t += row[m - K + k] * cur[k]; out[j] = t; }
         for (let c = 0; c < nc; c++) mem[c] = out[R + c];
@@ -453,9 +475,11 @@
     for (let t = 0; t < N; t++) {
       for (let c = 0; c < nc; c++) { const l = L[c]; hist[c] = 2 * l - 0.5 * B[c]; B[c] = l; }
       const x = vin[t];
+      if (ns) wave(t * h, sines);
       for (let j = 0, at = 0; j < rows; j++, at += m) {
         let s = F[at] + F[at + 1] * x;
-        for (let c = 0; c < nc; c++) s += F[at + 2 + c] * hist[c];
+        for (let q = 0; q < ns; q++) s += F[at + 2 + q] * sines[q];
+        for (let c = 0; c < nc; c++) s += F[at + mem0 + c] * hist[c];
         base[j] = s;
       }
       if (K) {
@@ -469,7 +493,7 @@
           if (!done) {
             v.set(was);
             work.split++;
-            if (!fineStep(t ? vin[t - 1] : vin[0], x, fineOut)) work.unsettled++;
+            if (!fineStep(t ? vin[t - 1] : vin[0], x, fineOut, t)) work.unsettled++;
           }
           for (let k = 0; k < K; k++) work.on[k] = busy(work, slope, k) ? 1 : 0;
           if (!done) { // the finer steps have already worked out every voltage
