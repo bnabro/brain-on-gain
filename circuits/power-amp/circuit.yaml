@@ -1,0 +1,203 @@
+title: A push-pull power amp
+about: >
+  The last stage of a tube amp, built like a Fender Deluxe Reverb's: a phase inverter splits the preamp's signal into
+  two opposite copies, two 6V6 power tubes take turns pulling current through the two halves of the output
+  transformer, and the transformer turns those big voltage swings into the big currents a speaker needs.
+
+parts:
+  HT:
+    kind: source
+    value: 415
+    pins: [bplus, gnd]
+    name: Plate supply
+    why: The main supply from the power supply lesson, ideal here so the power amp can be studied on its own. It feeds the output transformer's centre tap.
+
+  PIS:
+    kind: source
+    value: 300
+    pins: [b3, gnd]
+    name: Phase inverter supply
+    why: A later, smoother stage of the power supply, which feeds the phase inverter.
+
+  BIAS:
+    kind: source
+    value: -39
+    pins: [bias, gnd]
+    name: Bias supply
+    why: >
+      A small negative supply that holds the power tubes' grids below their cathodes, which sets how much current
+      they draw while you're not playing. Real amps make it from its own winding and a diode, with a pot to set it.
+
+  IN:
+    kind: input
+    pins: [drive, gnd]
+    name: From the preamp
+    why: The signal after the preamp, tone stack and volume, a volt or so.
+
+  CIN:
+    kind: capacitor
+    value: 100n
+    type: high voltage
+    pins: [drive, ga]
+    name: Input coupling capacitor
+    why: Passes the signal in but blocks the voltages on either side.
+
+  V3:
+    kind: triode
+    model: 12AT7
+    pins: { plate: pa, grid: ga, cathode: kk }
+    name: Phase inverter, first half (12AT7)
+    why: Its grid gets the signal. Its plate swings the opposite way, as any gain stage's does.
+
+  V4:
+    kind: triode
+    model: 12AT7
+    pins: { plate: pb, grid: gb, cathode: kk }
+    name: Phase inverter, second half
+    why: >
+      Its grid is held still, but it shares its cathode with the first half. When the first half draws more current,
+      the shared cathode rises and this half draws less, so its plate swings the other way: an opposite copy.
+
+  RKK:
+    kind: resistor
+    value: 470
+    pins: [kk, tj]
+    name: Phase inverter bias resistor
+    why: Sets the two halves' bias, like a gain stage's cathode resistor.
+
+  RTL:
+    kind: resistor
+    value: 22k
+    pins: [tj, gnd]
+    name: Tail resistor
+    why: The long tail the two halves share. The bigger it is, the more evenly they split the signal.
+
+  RGA:
+    kind: resistor
+    value: 1M
+    pins: [ga, tj]
+    name: Grid return (first half)
+    why: Holds the first grid at the bottom of the bias resistor, so the tube sits a few volts negative of its cathode.
+
+  RGB:
+    kind: resistor
+    value: 1M
+    pins: [gb, tj]
+    name: Grid return (second half)
+    why: The same for the second grid.
+
+  CGB:
+    kind: capacitor
+    value: 100n
+    type: high voltage
+    pins: [gb, gnd]
+    name: Second grid's capacitor
+    why: Holds the second grid still for the signal, so only the shared cathode moves it.
+
+  RPA:
+    kind: resistor
+    value: 82k
+    pins: [b3, pa]
+    name: Plate resistor (first half)
+    why: A little smaller than the second half's, because the second half gets a little less signal through the tail. Fender used 82k and 100k to even them up.
+
+  RPB:
+    kind: resistor
+    value: 100k
+    pins: [b3, pb]
+    name: Plate resistor (second half)
+    why: The second half's plate resistor.
+
+  CA:
+    kind: capacitor
+    value: 100n
+    type: high voltage
+    pins: [pa, xa]
+    name: Coupling capacitor (to the first power tube)
+    why: Passes the signal to the first power tube's grid, but not the phase inverter's 200 volts.
+
+  CB:
+    kind: capacitor
+    value: 100n
+    type: high voltage
+    pins: [pb, xb]
+    name: Coupling capacitor (to the second power tube)
+    why: The same for the second power tube.
+
+  RBA:
+    kind: resistor
+    value: 220k
+    pins: [xa, bias]
+    name: Bias feed (first power tube)
+    why: Feeds the bias voltage to the first power tube's grid, and is the load the phase inverter drives.
+
+  RBB:
+    kind: resistor
+    value: 220k
+    pins: [xb, bias]
+    name: Bias feed (second power tube)
+    why: The same for the second power tube.
+
+  RSA:
+    kind: resistor
+    value: 1.5k
+    pins: [xa, g1]
+    name: Grid stopper (first power tube)
+    why: Keeps the power tube from oscillating at radio frequencies, and softens grid current when it's driven hard.
+
+  RSB:
+    kind: resistor
+    value: 1.5k
+    pins: [xb, g2]
+    name: Grid stopper (second power tube)
+    why: The same for the second power tube.
+
+  V1:
+    kind: pentode
+    model: 6V6GT
+    pins: { plate: a1, screen: s1, grid: g1, cathode: gnd }
+    name: First power tube (6V6GT)
+    why: Pulls current through its half of the output transformer when its grid swings up, and lets go when it swings down.
+
+  V2:
+    kind: pentode
+    model: 6V6GT
+    pins: { plate: a2, screen: s2, grid: g2, cathode: gnd }
+    name: Second power tube (6V6GT)
+    why: Does the same on the opposite half of each wave, through the other half of the transformer. Push, pull.
+
+  RS1:
+    kind: resistor
+    value: 470
+    type: 2 W
+    pins: [bplus, s1]
+    name: Screen resistor (first power tube)
+    why: Feeds the screen grid, and limits its current when the tube is driven hard, before it can overheat.
+
+  RS2:
+    kind: resistor
+    value: 470
+    type: 2 W
+    pins: [bplus, s2]
+    name: Screen resistor (second power tube)
+    why: The same for the second power tube.
+
+  OT:
+    kind: transformer
+    model: 1750H
+    pins: [a1, bplus, bplus, a2, spk, gnd]
+    name: Output transformer (Hammond 1750H)
+    why: >
+      Each power tube's current flows from the centre tap through its own half of the primary, in opposite directions.
+      Their steady currents cancel in the core; their signals, being opposite, add. The secondary has 28.7 times fewer
+      turns, so it trades the plates' high voltage and small current for the low voltage and big current a speaker needs.
+
+  SPK:
+    kind: resistor
+    value: 8
+    pins: [spk, gnd]
+    name: The speaker (stand-in)
+    stand_in: An 8 ohm speaker
+    why: An 8 ohm speaker, stood in for by an 8 ohm resistor. A real speaker's impedance rises and falls with pitch.
+
+output: spk

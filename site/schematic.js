@@ -30,7 +30,7 @@
     if (part.kind === "transformer") return windings(part, g).flatMap((w) => [[w.x, w.top], [w.x, w.bottom]]); // each winding's start, then end
     if (part.kind === "triode") { // plate up, grid left, cathode down. Matches draw.js.
       const [x, y] = g.at;
-      return { plate: [x, y - 50], grid: [x - 50, y], cathode: [x, y + 50] };
+      return { plate: [x, y - 50], grid: [g.flip ? x + 50 : x - 50, y], cathode: [x, y + 50] }; // flip: grid on the right
     }
     if (part.kind === "pentode") { // the same, bigger, with the screen grid to the right
       const [x, y] = g.at;

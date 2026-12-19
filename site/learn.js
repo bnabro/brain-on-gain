@@ -201,7 +201,7 @@ function drawSpectrum() { // the wave a steady tone comes out as, and its harmon
 const TRACE = [Y, "#8fd8ff", "#b9f2a1"]; // one colour per point on the scope
 function drawScope() { // the voltage at each point over time, since switching on
   const sc = scope(), W = 600, H = 230, x0 = 52, x1 = W - 12, y0 = 12, y1 = H - 30, [t0, t1] = sc.window ?? [Math.max(0, sc.seconds - 0.05), sc.seconds];
-  const mine = K.trace(doc, values, sc), other = compareSettings(), theirs = other ? K.trace(doc, other, sc) : null, rate = mine.rate;
+  const mine = K.trace(doc, values, sc, lesson.input_volts), other = compareSettings(), theirs = other ? K.trace(doc, other, sc, lesson.input_volts) : null, rate = mine.rate;
   const a = Math.round(t0 * rate), b = Math.min(mine.n, Math.round(t1 * rate));
   let lo = Infinity, hi = -Infinity;
   for (const r of [mine, theirs].filter(Boolean)) for (const n of sc.show) for (let i = a; i < b; i++) { const v = r.waves[n][i]; if (v < lo) lo = v; if (v > hi) hi = v; }
@@ -229,7 +229,7 @@ function drawScope() { // the voltage at each point over time, since switching o
   $("curve").innerHTML = s;
   $("curve").setAttribute("aria-label", "The voltage over time at " + sc.show.map((n) => sc.labels?.[n] ?? n).join(", "));
   const name = (n) => sc.labels?.[n] ?? n, [mineLabel, theirLabel] = current().compare?.labels || ["", ""];
-  $("curvecap").innerHTML = `The voltage over time, from switching on, as a scope would show it. ` +
+  $("curvecap").innerHTML = `The voltage over time${sc.tone ? `, with a steady ${sc.tone} Hz tone going in` : ", from switching on"}, as a scope would show it. ` +
     sc.show.map((n, k) => `<span style="color:${TRACE[k % TRACE.length]}">■</span> ${name(n)}`).join(" &nbsp;") +
     (theirs ? ` &nbsp;<span style="color:${OLD}">┅</span> ${theirLabel}` + (mineLabel ? ` (solid: ${mineLabel})` : "") : "");
 }

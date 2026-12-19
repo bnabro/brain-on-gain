@@ -232,6 +232,13 @@ triode:
       This tube has no separate cathode: the hot filament between pins 1 and 4 is the cathode. Amps
       usually take the cathode connection from a centre tap or a small hum-balancing pot across them.
 pentode:
+  6V6GT:
+    model: 6V6GT
+    description: Beam power tube, octal (Fender Deluxe and Princeton)
+    package: octal
+    pins: { plate: 3, screen: 4, grid: 5, cathode: 8 }
+    other: { 1: Not connected, 2: Heater, 6: Not connected, 7: Heater }
+    pin_note: Pin 8 is the cathode and the beam-forming plates, joined inside.
   6L6GC:
     model: 6L6GC
     description: Beam power tube, octal

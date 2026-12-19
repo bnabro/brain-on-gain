@@ -102,12 +102,13 @@
       const nums = root.Pins?.labels(p, g.unit) || {}, pin = (n, x, y, a = "middle") => (nums[n] ? tx(x, y, nums[n], SOFT, a, 11) : ""); // the real part's pin numbers, by each lead
       if (p.kind === "triode" || p.kind === "pentode") { // centre at g.at: plate up, grid left, cathode down; a pentode's screen to the right
         const [x, y] = g.at, pent = p.kind === "pentode", r = pent ? 40 : 34, top = pent ? 60 : 50, gy = pent ? 10 : 0, ky = pent ? 24 : 18, py = pent ? -28 : -16;
+        const gs = g.flip && !pent ? -1 : 1; // flip: true puts a triode's grid on the right
         let body = `<circle cx="${x}" cy="${y}" r="${r}" fill="transparent" stroke="${c}" stroke-width="2"/>` +
           ln(`M${x - 16} ${y + py}H${x + 16}M${x} ${y + py}V${y - top}`, c, 3) +                                  // plate
-          ln(`M${x - 16} ${y + gy}H${x + 16}`, c, 2, `stroke-dasharray="4 4"`) + ln(`M${x - 16} ${y + gy}H${x - top}`, c) + // grid
+          ln(`M${x - 16} ${y + gy}H${x + 16}`, c, 2, `stroke-dasharray="4 4"`) + ln(`M${x - gs * 16} ${y + gy}H${x - gs * top}`, c) + // grid
           ln(`M${x - 14} ${y + ky + 4}V${y + ky}H${x + 14}M${x} ${y + ky}V${y + top}`, c);                         // cathode
         if (pent) body += ln(`M${x - 16} ${y - 10}H${x + 16}`, c, 2, `stroke-dasharray="4 4"`) + ln(`M${x + 16} ${y - 10}H${x + top}`, c); // screen
-        body += pin("plate", x + 6, y - top + 12, "start") + pin("grid", x - top + 10, y + gy - 6) + pin("cathode", x + 6, y + top - 4, "start") + (pent ? pin("screen", x + top - 10, y - 16) : "");
+        body += pin("plate", x + 6, y - top + 12, "start") + pin("grid", x - gs * (top - 10), y + gy - 6) + pin("cathode", x + 6, y + top - 4, "start") + (pent ? pin("screen", x + top - 10, y - 16) : "");
         const [dx, dy, anchor] = g.label || [pent ? 52 : 44, pent ? 28 : 24, "start"];
         body += tx(x + dx, y + dy - 4, short, c, anchor, 14) + tx(x + dx, y + dy + 13, val, c, anchor, 13);
         s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${aria}">${body}</g>`;

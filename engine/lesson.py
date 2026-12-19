@@ -58,7 +58,7 @@ def check(lesson, doc):
     if lesson.get("listen", "dry") not in ("dry", "distorted", "none"):
         raise CircuitError("listen must be dry, distorted or none")
     for step in lesson["steps"]:  # a scope: the circuit over time, from switching on
-        scope = step.get("scope", lesson.get("scope"))
+        scope = {**lesson["scope"], **step.get("scope", {})} if lesson.get("scope") else step.get("scope")  # a step's adds to the lesson's
         if wall and not scope:
             raise CircuitError(f"{where(step)}: a circuit run from the wall is shown on a scope: give the lesson or step a scope")
         if not scope:

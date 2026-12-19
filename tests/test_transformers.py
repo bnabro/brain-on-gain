@@ -145,3 +145,23 @@ def test_switching_the_wall_off_matches_ngspice():
     for p in got:
         assert np.max(abs(got[p] - want[p])) < .005 * want[p].max(), p
     assert got["bplus"][-1] > 300  # still lethal a second after switching off
+
+
+AMP = circuit.load("power-amp")
+
+
+def test_the_power_amp_rests_where_ngspice_says():
+    from tests.test_tubes import operating, spice_op
+    points = ["a1", "a2", "s1", "pa", "pb", "kk", "xa"]
+    want, got = spice_op(AMP, points, "pa_op"), operating(circuit.for_browser(AMP))
+    for p in points:
+        assert got[p] == pytest.approx(want[p], abs=2e-3), p
+    idle = (415 - got["a1"]) / 214  # the transformer shunt: volts across half the primary, over its 214 ohms
+    assert 18e-3 < idle < 22e-3 and 0.6 < idle * got["a1"] / 12 < 0.8  # about 70% of a 6V6GT's 12 watts
+
+
+@pytest.mark.parametrize("level", (1, 5))  # moderate, and flat out into clipping
+def test_the_power_amp_sounds_like_ngspice(level):
+    error, peak = sound(AMP, level, f"pa_sound_{level}", probe="spk")
+    print(level, f"peak {peak:.1f} V, error {error:.3%}")
+    assert error < .02

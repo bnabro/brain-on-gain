@@ -1,0 +1,227 @@
+# Module 3, lesson 7. Steps are shown at both depths unless they say `depth: engineer`.
+# `engineer:` sections and `predict:` questions only appear at the Engineer depth. A step with a `scope` shows the
+# voltages over time with a steady tone going in, instead of the curve (see site/lessonkit.js).
+# Anything in {braces} is worked out from the circuit, so it's always true.
+
+id: power-amp
+number: 7
+title: The power amp and output transformer
+summary: Push-pull power tubes, bias, and the transformer that matches them to the speaker.
+listen: dry
+input_volts: 1          # what the preamp and volume knob hand the power amp, at a moderate setting
+tone: 400               # start on a pure tone, the one the scope shows: crossover and clipping are easiest to hear on it
+
+controls:
+  IN: { label: How hard it's driven, min: 0.1, max: 6, log: true, show: volts, scale: 1, low: Quiet, high: Flat out }
+  BIAS: { label: Bias voltage, min: -65, max: -30, show: volts, low: Colder, high: Hotter }
+
+curve: { min: -10, max: 30 }
+
+scope:
+  seconds: 0.15
+  tone: 400
+  window: [0.14, 0.15]
+  show: [spk]
+  labels: { xa: First power tube's grid, xb: Second power tube's grid, a1: First power tube's plate, a2: Second power tube's plate, spk: The speaker }
+
+steps:
+  - id: split
+    nav: Phase inverter
+    title: Two opposite copies
+    parts: [V3, V4, RTL]
+    scope: { show: [xa, xb] }
+    set: { IN: 1, BIAS: -39 }
+    lead: >
+      A push-pull amp needs the signal twice, once upright and once upside down, one for each power tube. That's the
+      <b>phase inverter's</b> job. Here it's a <b>long-tailed pair</b>: two halves of a 12AT7 sharing one cathode
+      and one long tail resistor. The signal drives the first grid. As the first half draws more current, the shared
+      cathode rises, and the second half, whose grid is held still, draws less. So their plates swing opposite ways.
+    now: >
+      Each power tube's grid swings {(high("xa") - low("xa")) / 2|volts} either way, around the bias of
+      {avg("xa")|volts}. When one goes up, the other goes down.
+    try: Follow the two lines. They're mirror images.
+    after:
+      - title: Gain on the way
+        text: >
+          The phase inverter is also the amp's last gain stage. The preamp hands it about a volt, and the power tubes
+          need tens of volts on their grids before they give everything they've got.
+    engineer:
+      - title: Why the two plate resistors differ
+        text: >
+          The second half is driven only through the tail, so it gets a little less signal than the first. Fender gave it
+          a slightly bigger plate resistor, 100k against 82k, so the two outputs come out about equal.
+
+  - id: pushpull
+    nav: Push-pull
+    title: Push and pull
+    parts: [V1, V2]
+    scope: { show: [a1, a2] }
+    set: { IN: 1, BIAS: -39 }
+    lead: >
+      Each power tube pulls current through its own half of the output transformer. The two currents flow in
+      opposite directions from the centre tap, so as one tube pulls harder and the other lets go, their effects on the
+      core add up. Push, pull. Their steady currents, flowing opposite ways, cancel, so the core doesn't fill up with
+      steady magnetism.
+    now: >
+      Each plate swings between {low("a1")|volts} and {high("a1")|volts}, from a {HT|volts} supply: a coil can push
+      its end above the supply, and the transformer does.
+    try: Turn the drive up and watch the plates swing further.
+    after:
+      - title: Hum cancels too
+        text: >
+          Ripple on the supply reaches both plates the same way, so it cancels in the transformer just like the steady
+          currents. That's why a push-pull amp can get away with a less smooth plate supply than its preamp.
+
+  - id: transformer
+    nav: Transformer
+    title: The output transformer
+    parts: [OT, SPK]
+    scope: { show: [spk] }
+    set: { IN: 1, BIAS: -39 }
+    lead: >
+      The power tubes make big voltage swings with small currents. A speaker needs the opposite: small voltages and
+      big currents. The output transformer trades one for the other. Its primary has 28.7 times as many turns as its
+      secondary, so the speaker's voltage is 28.7 times smaller, and its current 28.7 times bigger.
+    now: The speaker swings {(high("spk") - low("spk")) / 2|volts} either way, about {(high("spk") - low("spk")) ^ 2 / 64|n} watts into 8 ohms.
+    try: Turn the drive up and down and watch the speaker's swing follow.
+    after:
+      - title: Matching
+        text: >
+          Seen through the transformer, the 8 ohm speaker looks like 8 × 28.7² = 6,600 ohms between the two plates: the
+          load the tubes are designed to work into. Plug in the wrong speaker and the tubes see the wrong load. Never run
+          a tube amp with no speaker: with nothing to drive, the plate swings can climb until something arcs.
+    predict:
+      ask: >
+        The transformer is rated 6,600 ohms plate to plate into 8 ohms. Its turns ratio is the square root of the ratio
+        of those. How many times bigger is the swing between the two plates than the swing at the speaker?
+      answer: sqrt(6600 / 8)
+      unit: n
+      check: (high("a1") - low("a1") + high("a2") - low("a2")) / (high("spk") - low("spk"))
+      agree: 0.15
+      explain: >
+        √(6600 ÷ 8) is {answer|n}. The simulation says {check|n}: a little more, because some of the swing is lost in the
+        windings' own resistance and the magnetism that leaks out of the core.
+
+  - id: bias
+    nav: Bias
+    title: Setting the bias
+    parts: [BIAS, RBA, RBB]
+    controls: [BIAS]
+    set: { IN: 1, BIAS: -39 }
+    compare: { labels: [Your setting, Stock], stock: true }
+    lead: >
+      With no signal, the bias supply holds both power tubes' grids at {BIAS|volts}, which sets how much current they
+      draw while you're not playing. Too little and the hand-off between the two tubes gets rough; too much and they run
+      hot and die young. Setting it is one of the most common jobs on a tube amp, and you do it with a meter.
+    now: >
+      Each tube idles at {1000 * (HT - dc("a1")) / 214|n} mA, so it turns {(HT - dc("a1")) / 214 * dc("a1")|n} watts
+      into heat: {(HT - dc("a1")) / 214 * dc("a1") / 12|pct} of the 12 watts a 6V6GT is rated for.
+    try: Make the bias more negative and the current falls; less negative and it climbs. Most techs aim for about 70%.
+    after:
+      - title: Measuring it with your meter
+        text: >
+          One way is the <b>transformer shunt</b>: with the amp on, measure the voltage between the centre tap and one plate,
+          and divide by that half's resistance, which you measured with the amp off. Here that's {HT - dc("a1")|volts}
+          across 214 ohms, {1000 * (HT - dc("a1")) / 214|n} mA. It means meter probes on live high voltage, so it's for
+          someone who's done the safety lesson and keeps one hand in a pocket. Bias probes that plug in under the tube are
+          the safer way.
+    engineer:
+      - title: Fixed bias
+        text: >
+          This is <b>fixed bias</b>: a separate negative supply. The other way is <b>cathode bias</b>, like the preamp's
+          gain stage, with a resistor under the power tubes' cathodes. Cathode bias adjusts itself and never needs setting;
+          fixed bias gives more power and a firmer sound, but every new pair of tubes means biasing the amp again.
+
+  - id: crossover
+    nav: Too cold
+    title: When the bias is too cold
+    parts: [V1, V2]
+    controls: [BIAS]
+    scope: { show: [spk] }
+    set: { IN: 1, BIAS: -60 }
+    compare: { labels: [Too cold, Stock bias], settings: { BIAS: -39 } }
+    lead: >
+      Each tube handles one half of the wave and passes it smoothly to the other. Bias them far too cold, here
+      {BIAS|volts}, and both are switched off in the middle, so neither handles the moment of hand-off. The wave gets a
+      kink where it crosses zero: <b>crossover distortion</b>. It sounds thin and fizzy, worst on quiet notes.
+    now: The speaker swings {(high("spk") - low("spk")) / 2|volts} either way, against {(high("spk", "compare") - low("spk", "compare")) / 2|volts} at the stock bias.
+    try: Look for the kink in the middle of each swing, then bring the bias up until it smooths out.
+
+  - id: clip
+    nav: Flat out
+    title: Driving the power tubes into clipping
+    parts: [V1, V2, IN]
+    controls: [IN]
+    scope: { show: [spk] }
+    set: { IN: 4, BIAS: -39 }
+    compare: { labels: [Your setting, Moderate], settings: { IN: 1 } }
+    lead: >
+      Turn it up far enough and the power tubes run out of room: one is fully on, the other fully off, and the wave's
+      tops and bottoms flatten. This is the sound of a tube amp cranked: the power tubes clipping, squashed by the
+      transformer, and softened by the supply sagging.
+    now: The speaker swings {(high("spk") - low("spk")) / 2|volts} either way, about {(high("spk") - low("spk")) ^ 2 / 64|n} watts.
+    try: Sweep the drive from quiet to flat out. The swing stops growing, and the wave turns square.
+    after:
+      - title: 22 watts
+        text: >
+          Fender rated the Deluxe Reverb at 22 watts, which is about where this pair of 6V6s runs out of room. A square-ish
+          wave carries more power than a sine of the same height, so driven past clipping it gets a little louder still,
+          and a lot more distorted.
+
+drawing:
+  size: [1240, 500]
+  wires:
+    - [100, 250, 100, 240, 130, 240]
+    - [190, 240, 230, 240]
+    - [140, 100, 140, 80, 460, 80, 460, 100]
+    - [280, 80, 280, 100]
+    - [280, 170, 280, 190]
+    - [460, 140, 460, 190]
+    - [280, 290, 280, 310, 460, 310, 460, 290]
+    - [210, 320, 210, 380, 370, 380]
+    - [510, 240, 580, 240]
+    - [540, 320, 540, 380, 370, 380]
+    - [280, 180, 340, 180, 340, 150, 660, 150]
+    - [460, 180, 620, 180, 620, 420, 660, 420]
+    - [720, 150, 760, 150]
+    - [720, 420, 760, 420]
+    - [740, 230, 740, 340]
+    - [740, 280, 680, 280]
+    - [870, 80, 870, 60, 1020, 60, 1020, 210, 1040, 210]
+    - [870, 350, 870, 330, 1040, 330]
+    - [1040, 270, 950, 270]
+    - [950, 170, 950, 340]
+    - [920, 240, 950, 240]
+    - [950, 110, 930, 110, 930, 130]
+    - [950, 400, 930, 400]
+    - [1120, 240, 1160, 240]
+    - [1120, 300, 1160, 300]
+  dots: [[210, 240], [280, 80], [280, 180], [370, 310], [370, 380], [460, 180], [540, 240], [740, 150], [740, 280], [740, 420], [950, 240], [950, 270], [1040, 270]]
+  grounds: [[100, 310], [140, 160], [370, 450], [580, 310], [680, 340], [870, 200], [870, 470], [920, 290], [1160, 300]]
+  parts:
+    IN: { from: [100, 250], to: [100, 310], short: Preamp, label: [-26, 0, end] }
+    PIS: { from: [140, 100], to: [140, 160], short: PI supply, label: [-24, 0, end] }
+    CIN: { from: [130, 240], to: [190, 240], short: CIN }
+    RGA: { from: [210, 240], to: [210, 320], short: RGA, label: [-16, 0, end] }
+    V3: { at: [280, 240], short: V3a }
+    V4: { at: [460, 240], short: V3b, flip: true, label: [-44, 24, end] }
+    RPA: { from: [280, 100], to: [280, 170], short: RPA, label: [-16, 0, end] }
+    RPB: { from: [460, 100], to: [460, 140], short: RPB }
+    RKK: { from: [370, 310], to: [370, 380], short: RKK }
+    RTL: { from: [370, 380], to: [370, 450], short: Tail }
+    RGB: { from: [540, 240], to: [540, 320], short: RGB, label: [-14, 0, end] }
+    CGB: { from: [580, 240], to: [580, 310], short: CGB }
+    CA: { from: [660, 150], to: [720, 150], short: CA }
+    CB: { from: [660, 420], to: [720, 420], short: CB, label: [0, 32, middle] }
+    RBA: { from: [740, 150], to: [740, 230], short: RBA, label: [12, 0, start] }
+    RBB: { from: [740, 420], to: [740, 340], short: RBB, label: [12, 0, start] }
+    BIAS: { from: [680, 280], to: [680, 340], short: Bias, label: [-24, 0, end] }
+    RSA: { from: [760, 150], to: [810, 150], short: RSA }
+    RSB: { from: [760, 420], to: [810, 420], short: RSB, label: [0, 32, middle] }
+    V1: { at: [870, 140], short: V1, label: [-50, 70, end] }
+    V2: { at: [870, 410], short: V2, label: [-50, 70, end] }
+    RS1: { from: [950, 170], to: [950, 110], short: RS1, label: [12, 0, start] }
+    RS2: { from: [950, 340], to: [950, 400], short: RS2, label: [12, 0, start] }
+    HT: { from: [920, 240], to: [920, 290], short: B+, label: [-24, 0, end] }
+    OT: { at: [1080, 270], left: 2, short: OT, tags: [], label: [0, -96, middle] }
+    SPK: { from: [1160, 240], to: [1160, 300], short: Speaker }
