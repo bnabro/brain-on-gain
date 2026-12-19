@@ -28,7 +28,13 @@ def check(lesson, doc):
     parts = doc["parts"]
     knobs = {pid for pid, p in parts.items() if p["kind"] == "pot"}
     settable = set(parts) | {k + ".track" for k in knobs}  # an input's "value" is how hard it pushes
-    settable |= {pid + ".model" for pid, p in parts.items() if p["kind"] in ("transistor", "diode")}
+    swappable = {pid: p["kind"] for pid, p in parts.items() if p["kind"] in ("transistor", "diode", "triode", "pentode")}
+    settable |= {pid + ".model" for pid in swappable}
+    library = circuit.models()
+
+    def known(key, value):  # a part swapped for one the models file doesn't have
+        if key.endswith(".model") and str(value) not in library[swappable[key[:-6]]]:
+            raise CircuitError(f"{key}: there's no {swappable[key[:-6]]} model {value!r}")
     where = lambda step: f"step {step.get('id', '?')}"
     for pid, c in (lesson.get("controls") or {}).items():
         if "choices" in c:  # buttons that each set several things at once
@@ -36,6 +42,7 @@ def check(lesson, doc):
                 for key in change:
                     if key not in settable:
                         raise CircuitError(f"control {pid}, choice {label}: sets {key}, which isn't in the circuit")
+                    known(key, change[key])
             continue
         if pid not in settable:
             raise CircuitError(f"control {pid}: no such part")
@@ -62,6 +69,7 @@ def check(lesson, doc):
             for pid in s:
                 if pid not in settable:
                     raise CircuitError(f"{where(step)}: sets {pid}, which isn't in the circuit")
+                known(pid, s[pid])
         labels = (step.get("compare") or {}).get("labels")
         if labels is not None and len(labels) != 2:
             raise CircuitError(f"{where(step)}: a comparison needs exactly two labels; quote any label with a comma in it")

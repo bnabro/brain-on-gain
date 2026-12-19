@@ -85,8 +85,7 @@ modules:
       - title: Power supplies
         summary: Transformer, rectifier and filter capacitors, turning the wall socket into the steady voltages an amp runs on.
         kind: circuit
-      - title: A tube gain stage
-        summary: The 12AX7 triode, how a tube amplifies, how it's biased, and why it clips the way it does.
+      - lesson: triode-stage
         kind: circuit
       - title: The tone stack
         summary: Bass, middle and treble knobs that all change each other, and why.

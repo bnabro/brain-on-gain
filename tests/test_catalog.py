@@ -107,7 +107,8 @@ def test_a_stand_in_needs_a_reason():
 
 def test_the_browser_gets_the_whole_catalog():
     c = catalog.for_browser()
-    assert set(c) == {"resistor", "capacitor", "pot", "battery", "diode", "transistor", "opamp", "triode", "pentode"}
+    assert set(c) == {"resistor", "capacitor", "pot", "battery", "diode", "transistor", "opamp", "triode", "pentode", "packages"}
+    assert c["packages"]["noval"]["shape"] == "noval" and c["pot"]["pins"] == [1, 2, 3]
     assert c["opamp"]["JRC4558D"]["channels"] == 2 and c["pot"]["tapers"]["audio"] == "A"
     assert c["triode"]["12AX7"]["channels"] == 2 and c["triode"]["12AX7"]["simulation"]["mu"] == 100
     assert c["pentode"]["6550"]["simulation"]["kg2"] == 4200  # Koren's corrected value, not the 4800 first printed

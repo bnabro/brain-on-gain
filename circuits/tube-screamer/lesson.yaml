@@ -238,7 +238,7 @@ drawing:
     TONE: { from: [600, 320], to: [720, 320], short: Tone, label: [0, -26, middle], wiper: { side: down, reach: 350, then: [[660, 350]] } }
     R9: { from: [660, 350], to: [660, 400], short: R9, label: [14, 0, start] }
     C6: { from: [660, 400], to: [660, 460], short: C6, label: [14, 0, start] }
-    U2: { at: [690, 200], short: Tone op amp, flip: true }
+    U2: { at: [690, 200], short: Tone op amp, flip: true, unit: 2 }  # the 4558's second half, pins 5, 6 and 7
     R11: { from: [790, 260], to: [730, 260], short: R11, label: [0, 26, middle] }
     C7: { from: [840, 200], to: [890, 200], short: Out }
     RV: { from: [940, 220], to: [940, 290], short: Level, label: [14, 0, start] }

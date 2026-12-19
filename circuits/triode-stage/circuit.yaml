@@ -77,9 +77,12 @@ parts:
   CO:
     kind: capacitor
     value: 22n
+    type: high voltage
     pins: [a, out]
     name: Coupling capacitor
-    why: Passes the signal on to the next stage but blocks the plate's resting voltage of about 170 volts.
+    why: >
+      Passes the signal on to the next stage but blocks the plate's resting voltage of about 170 volts.
+      It has to be rated for well over that: a 63 volt pedal capacitor here would fail.
 
   RL:
     kind: resistor

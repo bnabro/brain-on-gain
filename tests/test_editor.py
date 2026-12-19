@@ -53,7 +53,7 @@ def test_the_editor_simulates_each_part_number_with_the_model_its_lesson_uses(na
     _, doc = lessons.load(name)
     page, cat = lessons.for_browser(name)["circuit"]["parts"], catalog.for_browser()
     for pid, part in doc["parts"].items():
-        if part["kind"] in catalog.SEMICONDUCTORS and catalog.is_part(part):
+        if part["kind"] in catalog.NUMBERED and catalog.is_part(part):
             number = catalog.part_number(part)
             assert cat[part["kind"]][number]["simulation"] == page[pid]["model"], f"{name} {pid}"
 

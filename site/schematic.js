@@ -17,7 +17,7 @@
   const key = ([x, y]) => `${Math.round(x)},${Math.round(y)}`;
 
   // Where each of a part's pins is in the drawing, in the circuit's pin order (named for
-  // op amps and transistors). Matches drawCircuit() in learn.js.
+  // op amps, transistors and tubes). Matches draw.js.
   function pinPoints(part, g) {
     if (part.kind === "transistor") {
       const [x, y] = g.at;
@@ -26,6 +26,14 @@
     if (part.kind === "opamp") {
       const [x, y] = g.at, top = [x - 50, y - 20], bottom = [x - 50, y + 20];
       return { minus: g.flip ? bottom : top, plus: g.flip ? top : bottom, out: [x + 55, y] };
+    }
+    if (part.kind === "triode") { // plate up, grid left, cathode down. Matches draw.js.
+      const [x, y] = g.at;
+      return { plate: [x, y - 50], grid: [x - 50, y], cathode: [x, y + 50] };
+    }
+    if (part.kind === "pentode") { // the same, bigger, with the screen grid to the right
+      const [x, y] = g.at;
+      return { plate: [x, y - 60], screen: [x + 60, y - 10], grid: [x - 60, y + 10], cathode: [x, y + 60] };
     }
     if (part.kind === "pot") {
       const w = g.wiper ? (g.wiper.then?.length ? g.wiper.then.at(-1) : null) : null;

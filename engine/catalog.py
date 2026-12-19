@@ -67,6 +67,63 @@ def part_number(part):
     raise CircuitError(f"no {kind} in the catalog uses the model {part.get('model')!r}")
 
 
+PIN_COUNT = {"to92": 3, "dip8": 8, "noval": 9, "octal": 8, "ux4": 4, "pot": 3}
+
+
+def pinout(part):
+    """How to find each of a circuit part's pins on the real part, or None if the catalog doesn't say:
+    the package, which numbered pin each circuit pin is, what the other pins are, and any warning."""
+    kind, c = part["kind"], load()
+    if kind == "pot":
+        entry = c["pot"]
+    elif kind in NUMBERED and is_part(part):
+        entry = c[kind][part_number(part)]
+    else:
+        return None
+    if "package" not in entry:
+        return {"note": entry["pin_note"].strip()} if entry.get("pin_note") else None
+    out = {"package": {"id": entry["package"], **c["packages"][entry["package"]]}, "pins": entry["pins"],
+           "channels": entry.get("channels", 1)}
+    if entry.get("other"):
+        out["other"] = {str(k): v for k, v in entry["other"].items()}
+    if entry.get("pin_note"):
+        out["note"] = entry["pin_note"].strip()
+    return out
+
+
+def pin_problems():
+    """Pinouts that don't add up: a circuit pin left out, a pin number used twice or off the package."""
+    from engine.circuit import KINDS
+    c, problems = load(), []
+    entries = [("pot", "pot", c["pot"])] + [(k, name, e) for k in NUMBERED if k != "diode" for name, e in c[k].items()]  # parts with three or more pins
+    for kind, name, e in entries:
+        if "package" not in e:
+            if not e.get("pin_note"):
+                problems.append(f"{name}: says neither where its pins are nor why not (pin_note)")
+            continue
+        if e["package"] not in c["packages"]:
+            problems.append(f"{name}: no package {e['package']!r}")
+            continue
+        count, twin = PIN_COUNT[c["packages"][e["package"]]["shape"]], e.get("channels", 1) == 2
+        names = range(3) if kind == "pot" else KINDS[kind]
+        pins = dict(enumerate(e["pins"])) if kind == "pot" else e["pins"]
+        if set(pins) != set(names):
+            problems.append(f"{name}: pins should be {', '.join(map(str, names))}")
+        used = []
+        for pin, n in pins.items():
+            if twin and isinstance(n, list) and len(n) != 2:
+                problems.append(f"{name}: {pin} needs one pin for each half, or one number for a pin both halves share")
+            used += n if isinstance(n, list) else [n]
+        used += [int(k) for k in e.get("other", {})]
+        if sorted(used) != sorted(set(used)):
+            problems.append(f"{name}: a pin number is used twice")
+        if any(not 1 <= n <= count for n in used):
+            problems.append(f"{name}: a pin number is off the {e['package']}")
+        if set(used) != set(range(1, count + 1)) and kind != "transistor":
+            problems.append(f"{name}: doesn't say what every pin of the {e['package']} is")
+    return problems
+
+
 def is_part(part):
     """Whether a part belongs on a parts list: not the signal source, the ideal 4.5 V reference, or a stand-in."""
     return part["kind"] not in ("input", "source") and not part.get("stand_in")
@@ -177,7 +234,9 @@ def for_browser():
     return {
         "resistor": {"values": values("resistor"), "description": c["resistor"]["description"]},
         "capacitor": {t: {"values": values("capacitor", t), "description": e["description"], "note": e.get("note", "")} for t, e in c["capacitor"].items()},
-        "pot": {"values": values("pot"), "tapers": c["pot"]["tapers"], "description": c["pot"]["description"]},
+        "pot": {"values": values("pot"), "tapers": c["pot"]["tapers"], "description": c["pot"]["description"],
+                "package": c["pot"]["package"], "pins": c["pot"]["pins"]},
+        "packages": c["packages"],
         "battery": {"values": values("battery"), "description": c["battery"]["description"]},
         **{k: {name: {**e, "model": str(e["model"]), "simulation": simulation(k, e["model"])} for name, e in c[k].items()} for k in NUMBERED},
     }

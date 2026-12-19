@@ -137,7 +137,8 @@
         G.push([GROUND, pin.out, x, GROUND, 1 / m.ro]); // output copies x, through the output resistor
         R.push([pin.out, GROUND, m.ro]);
       } else if (p.kind === "triode" || p.kind === "pentode") {
-        const t = p.model, { plate, grid, cathode } = p.pins, screen = p.pins.screen;
+        const swap = settings && settings[id + ".model"], t = (swap && doc.tubes?.[p.kind]?.[swap]) || p.model; // a tube swapped for another in the same socket
+        const { plate, grid, cathode } = p.pins, screen = p.pins.screen;
         if (p.kind === "triode") {
           N.push({ ins: [[grid, cathode], [plate, cathode]], outs: [[plate, cathode, 1]], law: triodeLaw(t), limits: [limitTo(2), limitTo(50)], id });
           if (t.cgp > 0) C.push([grid, plate, t.cgp]);

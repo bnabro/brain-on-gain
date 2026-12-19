@@ -32,6 +32,14 @@ diodes, transistors and op amps by part number, each tied to a simulation model.
 offers only these, and `engine/catalog.py` turns a circuit into a parts list (`site/parts.js` does
 the same on the page, and a test holds the two to the same answer for every lesson).
 
+Parts with three or more legs also say where each leg is on the real part: a `package` (TO-92,
+8-pin DIP, the 9-pin and octal tube sockets, a pot) and the numbered pin for each circuit pin,
+taken from the makers' datasheets, with a `pin_note` wherever makers disagree. Twin parts (a 4558,
+a 12AX7) give a pin for each half, and a drawing picks its half with `unit: 2`. Tubes and op amps
+show those numbers beside their leads, and tapping any such part, in a lesson or the editor,
+shows the real part with each leg labelled (`site/pins.js`). Tube circuits get 630 V film
+capacitors (`type: high voltage`), because a pedal's 63 V parts would fail there.
+
 A test checks every course circuit against the catalog. Parts that aren't really parts (the
 pickup, cables, the amp's input, switches modelled as 1 Ω or 1 GΩ) say what they stand for
 with `stand_in:`, and are left off parts lists.
@@ -210,6 +218,8 @@ grid goes positive, and the capacitances between the electrodes. The models are 
 `tests/test_tubes.py` checks every tube's plate curves, a 12AX7 preamp stage
 (`circuits/triode-stage`) and an EL34 output stage against ngspice running the same equations.
 Heaters aren't modelled: a tube in a circuit is always warm, and cold once the power is off.
+A lesson can swap a tube for another of the same kind with `V1.model: 12AT7`, the way the
+lesson on the 12AX7 stage swaps in a 12AT7 or 12AU7.
 The tests catch unconnected pins, unknown parts and missing explanations.
 
 Both lessons are solved from these files. The original `stage.cir` stays as the reference

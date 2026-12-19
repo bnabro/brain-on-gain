@@ -19,10 +19,23 @@ const KINDS = { // what each toolbar part places
   diode: { prefix: "D", name: "Diode", make: () => ({ kind: "diode", part: "1N914" }) },
   transistor: { prefix: "Q", name: "Transistor", make: () => ({ kind: "transistor", part: "2N5088" }) },
   opamp: { prefix: "U", name: "Op amp", make: () => ({ kind: "opamp", part: "JRC4558D" }) },
+  triode: { prefix: "V", name: "Tube (triode)", make: () => ({ kind: "triode", part: "12AX7" }) },
+  pentode: { prefix: "V", name: "Tube (pentode)", make: () => ({ kind: "pentode", part: "EL34" }) },
   battery: { prefix: "BAT", name: "Battery", make: () => ({ kind: "battery", value: 9 }) },
   input: { prefix: "IN", name: "Guitar input", make: () => ({ kind: "input", name: "Guitar" }) },
+  source: { prefix: "HT", name: "High-voltage supply", make: () => ({ kind: "source", value: 250, name: "High-voltage supply" }) },
 };
-const KIND_NAMES = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.name])), source: "Reference voltage", inductor: "Coil" };
+const KIND_NAMES = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.name])), inductor: "Coil" };
+const kindName = (p) => (p.kind === "source" && p.value <= 9 ? "Reference voltage" : KIND_NAMES[p.kind]);
+const CENTRED = ["transistor", "opamp", "triode", "pentode"]; // placed by their middle (`at`), and can't be turned
+const HT_VALUES = [100, 150, 200, 250, 300, 350, 400, 450]; // the editor's high-voltage supply, in volts
+// Where a part's pins are on the real thing, from the catalog (see site/pins.js).
+function pinoutOf(p) {
+  const e = p.kind === "pot" ? cat.pot : SEMIS.includes(p.kind) && p.part ? cat[p.kind][p.part] : null;
+  if (!e) return null;
+  if (!e.package) return e.pin_note ? { note: e.pin_note.trim() } : null;
+  return { package: { id: e.package, ...cat.packages[e.package] }, pins: e.pins, channels: e.channels || 1, other: e.other, note: e.pin_note?.trim() };
+}
 
 let cat, course = [];
 let design, savedId = null, dirty = false;
@@ -100,10 +113,13 @@ const fromLesson = (l) => { // a course circuit, as a design
 // What the solver and the drawing code need for one part.
 function simPart(pid, p) {
   const q = { kind: p.kind, name: p.name || KIND_NAMES[p.kind] || pid,
-    pins: p.kind === "pot" ? [0, 0, 0] : p.kind === "transistor" ? { collector: 0, base: 0, emitter: 0 } : p.kind === "opamp" ? { plus: 0, minus: 0, out: 0, power: 0 } : [0, 0] };
+    pins: p.kind === "pot" ? [0, 0, 0] : p.kind === "transistor" ? { collector: 0, base: 0, emitter: 0 } : p.kind === "opamp" ? { plus: 0, minus: 0, out: 0, power: 0 }
+      : p.kind === "triode" ? { plate: 0, grid: 0, cathode: 0 } : p.kind === "pentode" ? { plate: 0, screen: 0, grid: 0, cathode: 0 } : [0, 0] };
   for (const k of ["value", "taper", "position", "stand_in", "type", "part"]) if (k in p) q[k] = p[k];
   if (SEMIS.includes(p.kind)) q.model = (p.part && cat[p.kind][p.part]?.simulation) || p.model;
   if (p.kind === "input") q.value = 1;
+  const where = pinoutOf(p);
+  if (where) q.pinout = where;
   return q;
 }
 function valueText(pid) { // printed under the part's name, unless the name already says it
@@ -156,7 +172,8 @@ function analyse() {
   for (const [ref, net] of Object.entries(r.net)) (groups[net] ??= []).push(ref);
   if (!groups.Out) say("Put an Out label where the signal leaves the pedal.");
   if (!groups.gnd) say("Nothing is connected to ground yet. Add a ground symbol.");
-  if ((count("opamp") || count("transistor")) && !count("battery")) say("Op amps and transistors need power. Add a battery.");
+  if ((count("opamp") || count("transistor")) && !count("battery") && !count("source")) say("Op amps and transistors need power. Add a battery.");
+  if ((count("triode") || count("pentode")) && !Object.values(design.parts).some((p) => p.kind === "source" && p.value > 9)) say("Tubes need a high-voltage supply. Add one, and feed each plate from it through a resistor.");
   for (const [net, refs] of Object.entries(groups)) {
     if (refs.length !== 1 || net.startsWith("net@") || net === "gnd" || net === "Out") continue;
     const [pid, pin] = refs[0].split(".");
@@ -222,7 +239,7 @@ function practicePanel(el) {
 
 // ---------- the probe: a multimeter with its black lead on ground ----------
 const LETTERS = "ABCDEF";
-const PIN_WORDS = { collector: "collector", base: "base", emitter: "emitter", plus: "+ input", minus: "− input", out: "output", power: "power" };
+const PIN_WORDS = { collector: "collector", base: "base", emitter: "emitter", plus: "+ input", minus: "− input", out: "output", power: "power", plate: "plate", grid: "grid", cathode: "cathode", screen: "screen grid" };
 function read(at, i) {
   const net = model.netAt(at), node = model.nodeAt(at), r = { letter: LETTERS[i], at, node, touching: touching(net) };
   if (model.doc && node) {
@@ -514,8 +531,8 @@ function turn(g) { // a quarter turn clockwise about the middle
 }
 function place(kind, at) { // where a new part goes, centred on `at`
   const [x, y] = at;
-  if (kind === "transistor" || kind === "opamp") return { at: [x, y] };
-  if (kind === "battery" || kind === "input") return { from: [x, y - 30], to: [x, y + 30] };
+  if (CENTRED.includes(kind)) return { at: [x, y] };
+  if (kind === "battery" || kind === "input" || kind === "source") return { from: [x, y - 30], to: [x, y + 30] };
   if (kind === "pot") return { from: [x - 40, y], to: [x + 40, y], wiper: { side: "down", reach: y + 30, then: [[x, y + 30]] } };
   return { from: [x - 30, y], to: [x + 30, y] };
 }
@@ -545,7 +562,7 @@ function load(d, id = null, msg = "") {
 function refresh() {
   analyse(); fit(); draw(); benchPanel(); inspector(); knobs(); readout(); problems(); parts(); curve(); sound();
   $("undo").disabled = !undos.length; $("redo").disabled = !redos.length;
-  $("rotate").disabled = !(selected?.type === "part" && design.drawing.parts[selected.id]?.from) && !(KINDS[tool] && tool !== "transistor" && tool !== "opamp");
+  $("rotate").disabled = !(selected?.type === "part" && design.drawing.parts[selected.id]?.from) && !(KINDS[tool] && !CENTRED.includes(tool));
   $("delete").disabled = !selected;
   $("save").textContent = dirty || !savedId ? "Save" : "Saved";
   drawPlayer();
@@ -559,8 +576,9 @@ function inspector() {
   if (bench) {
     if (selected?.type !== "part") { el.innerHTML = `<h2>Parts</h2><p>Pick a part on the drawing to read what it does, or to replace it.</p>`; return; }
     const pid = selected.id, p = design.parts[pid], v = valueOf(pid);
-    let h = `<h2>${esc(pid)} <span class="kind">${esc(KIND_NAMES[p.kind])}</span></h2>${p.why ? `<p>${esc(p.why)}</p>` : ""}`;
+    let h = `<h2>${esc(pid)} <span class="kind">${esc(kindName(p))}</span></h2>${p.why ? `<p>${esc(p.why)}</p>` : ""}`;
     if (v) h += `<p class="small">The drawing says ${esc(v)}. That's what should be there; your meter says what's really going on.</p>`;
+    h += self.Pins.explain({ ...p, pinout: pinoutOf(p) }, design.drawing.parts[pid]?.unit);
     h += p.kind === "input" || p.stand_in ? `<p class="small">Not part of the pedal, so it can't be the fault.</p>`
       : bench.fixed || bench.kind === "practice" ? "" : `<p><button class="go" data-replace="${esc(pid)}">Replace ${esc(pid)}</button></p>`;
     el.innerHTML = h;
@@ -582,7 +600,7 @@ function inspector() {
     return;
   }
   const pid = selected.id, p = design.parts[pid], g = design.drawing.parts[pid];
-  let h = `<h2>${esc(pid)} <span class="kind">${esc(KIND_NAMES[p.kind])}</span></h2>`;
+  let h = `<h2>${esc(pid)} <span class="kind">${esc(kindName(p))}</span></h2>`;
   if (p.why) h += `<p>${esc(p.why)}</p>`;
   h += `<div class="field"><label for="short">Name on the drawing</label><input id="short" data-field="short" value="${esc(g.short ?? "")}" maxlength="24"></div>`;
   if (p.stand_in) h += `<p class="small"><b>A stand-in:</b> ${esc(p.stand_in)} It isn't on the parts list, and its value stays as the lesson set it.</p>`;
@@ -601,12 +619,17 @@ function inspector() {
     const list = Object.keys(cat[p.kind]), e = cat[p.kind][p.part];
     h += `<div class="field"><label for="f-part">Part</label><select id="f-part" data-field="part">${p.part ? "" : `<option value="">${esc(p.model?.name || "?")}</option>`}${list.map((n) => `<option value="${n}"${n === p.part ? " selected" : ""}>${n}</option>`).join("")}</select></div>`;
     if (e) h += `<p class="small">${esc(e.description)}. ${esc(e.note || "")}</p>`;
+    if (e?.channels === 2) h += field("Which half", "unit", [1, 2].map((u) => `<option value="${u}"${u === (g.unit || 1) ? " selected" : ""}>${u === 1 ? "First" : "Second"} half (pins ${Object.values(e.pins).filter(Array.isArray).map((n) => n[u - 1]).sort((a, b) => a - b).join(", ")})</option>`).join(""));
     if (p.kind === "opamp") {
       h += `<div class="field"><label for="f-power">Power from the label</label><input id="f-power" data-field="power" value="${esc(g.power || "+9 V")}" maxlength="40"></div>`;
       h += `<p><button data-act="flip">Swap the + and − inputs</button></p>`;
     }
   } else if (p.kind === "input") h += `<p class="small">Your guitar. Choose how hot its pickups are next to Play.</p>`;
-  else if (p.kind === "source") h += `<p class="small">An ideal ${+p.value.toPrecision(3)} V supply, so the lessons can skip building one. A real pedal makes it from the battery with two resistors and a capacitor, as in lesson 10. It isn't on the parts list.</p>`;
+  else if (p.kind === "source" && p.value > 9) {
+    h += field("Voltage", "value", options(HT_VALUES.includes(p.value) ? HT_VALUES : [...HT_VALUES, p.value].sort((a, b) => a - b), p.value, (v) => `${v} V`));
+    h += `<p class="small">An ideal high-voltage supply, so you can study a tube stage on its own. A real amp makes it from the wall socket with a transformer, a rectifier and big filter capacitors. It isn't on the parts list. <b>Hundreds of volts can kill:</b> on a real amp, this is the part of the circuit to treat with the most respect.</p>`;
+  } else if (p.kind === "source") h += `<p class="small">An ideal ${+p.value.toPrecision(3)} V supply, so the lessons can skip building one. A real pedal makes it from the battery with two resistors and a capacitor, as in lesson 10. It isn't on the parts list.</p>`;
+  if (p.kind === "pot" || SEMIS.includes(p.kind)) h += self.Pins.explain({ ...p, pinout: pinoutOf(p) }, g.unit);
   h += `<p class="row">${g.from ? `<button data-act="rotate">Turn</button>` : ""}<button data-act="delete">Delete ${esc(pid)}</button></p>`;
   el.innerHTML = h;
 }
@@ -636,7 +659,7 @@ function parts() {
     rows.map((r) => `<tr><td>${r.quantity}</td><td><b>${esc(r.part)}</b></td><td>${esc(r.description)}${r.note ? `<br><span class="small">${esc(r.note)}</span>` : ""}</td><td>${esc(r.refs.join(", "))}</td></tr>`).join("") + `</tbody></table>`
     : `<p class="small">No parts yet.</p>`;
   $("csv").disabled = !rows.length;
-  const off = Object.entries(design.parts).filter(([, p]) => !P.isPart(p)).map(([pid, p]) => p.kind === "input" ? `${pid} (your guitar)` : p.kind === "source" ? `${pid} (an ideal reference; see lesson 10 to build one)` : `${pid} (a stand-in)`);
+  const off = Object.entries(design.parts).filter(([, p]) => !P.isPart(p)).map(([pid, p]) => p.kind === "input" ? `${pid} (your guitar)` : p.kind === "source" && p.value > 9 ? `${pid} (an ideal high-voltage supply; a real amp builds one from a transformer, rectifier and filter capacitors)` : p.kind === "source" ? `${pid} (an ideal reference; see lesson 10 to build one)` : `${pid} (a stand-in)`);
   $("notlisted").textContent = `Not on the list: ${off.length ? off.join(", ") + ", and " : ""}the jacks, footswitch, battery clip, enclosure and wire.`;
 }
 function curve() {
@@ -933,6 +956,7 @@ document.addEventListener("change", (e) => {
     if (f === "part") p.part = v, delete p.model;
     if (f === "short") g.short = v.slice(0, 24);
     if (f === "power") g.power = v.trim() || "+9 V";
+    if (f === "unit") { if (+v === 2) g.unit = 2; else delete g.unit; }
   });
 });
 let knobWas = null;

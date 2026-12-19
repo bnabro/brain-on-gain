@@ -68,11 +68,26 @@
         s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${aria}">${body}</g>`;
         continue;
       }
+      const nums = root.Pins?.labels(p, g.unit) || {}, pin = (n, x, y, a = "middle") => (nums[n] ? tx(x, y, nums[n], SOFT, a, 11) : ""); // the real part's pin numbers, by each lead
+      if (p.kind === "triode" || p.kind === "pentode") { // centre at g.at: plate up, grid left, cathode down; a pentode's screen to the right
+        const [x, y] = g.at, pent = p.kind === "pentode", r = pent ? 40 : 34, top = pent ? 60 : 50, gy = pent ? 10 : 0, ky = pent ? 24 : 18, py = pent ? -28 : -16;
+        let body = `<circle cx="${x}" cy="${y}" r="${r}" fill="transparent" stroke="${c}" stroke-width="2"/>` +
+          ln(`M${x - 16} ${y + py}H${x + 16}M${x} ${y + py}V${y - top}`, c, 3) +                                  // plate
+          ln(`M${x - 16} ${y + gy}H${x + 16}`, c, 2, `stroke-dasharray="4 4"`) + ln(`M${x - 16} ${y + gy}H${x - top}`, c) + // grid
+          ln(`M${x - 14} ${y + ky + 4}V${y + ky}H${x + 14}M${x} ${y + ky}V${y + top}`, c);                         // cathode
+        if (pent) body += ln(`M${x - 16} ${y - 10}H${x + 16}`, c, 2, `stroke-dasharray="4 4"`) + ln(`M${x + 16} ${y - 10}H${x + top}`, c); // screen
+        body += pin("plate", x + 6, y - top + 12, "start") + pin("grid", x - top + 10, y + gy - 6) + pin("cathode", x + 6, y + top - 4, "start") + (pent ? pin("screen", x + top - 10, y - 16) : "");
+        const [dx, dy, anchor] = g.label || [pent ? 52 : 44, pent ? 28 : 24, "start"];
+        body += tx(x + dx, y + dy - 4, short, c, anchor, 14) + tx(x + dx, y + dy + 13, val, c, anchor, 13);
+        s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${aria}">${body}</g>`;
+        continue;
+      }
       if (p.kind === "opamp") { // centre at g.at: minus input upper left, plus lower left, output right (flip: true swaps the inputs)
         const [x, y] = g.at, up = g.flip ? "+" : "−", down = g.flip ? "−" : "+";
         let body = `<path d="M${x - 35} ${y - 40}V${y + 40}L${x + 40} ${y}Z" fill="transparent" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>` +
           ln(`M${x - 50} ${y - 20}H${x - 35}M${x - 50} ${y + 20}H${x - 35}M${x + 40} ${y}H${x + 55}`, c) +
-          tx(x - 25, y - 14, up, c, "middle", 18) + tx(x - 25, y + 27, down, c, "middle", 18);
+          tx(x - 25, y - 14, up, c, "middle", 18) + tx(x - 25, y + 27, down, c, "middle", 18) +
+          pin(g.flip ? "plus" : "minus", x - 43, y - 24) + pin(g.flip ? "minus" : "plus", x - 43, y + 16) + pin("out", x + 48, y - 5);
         const [dx, dy, anchor] = g.label || [0, -52, "middle"];
         body += tx(x + dx, y + dy, short && val ? `${short} · ${val}` : short || val, c, anchor, 14);
         s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${aria}">${body}</g>`;
