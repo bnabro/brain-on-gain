@@ -268,6 +268,26 @@ pentode:
     pin_note: Pin 8 is the cathode and the beam-forming plates, joined inside.
 
 # Transformers, by Hammond part number: the replacements stocked for Fender amps.
+rectifier:
+  5AR4:
+    model: 5AR4
+    description: Full-wave rectifier tube (GZ34), octal
+    package: octal
+    pins: { plate1: 4, plate2: 6, cathode: 8 }
+    other: { 1: Not connected, 2: Heater, 3: Not connected, 5: Not connected, 7: Not connected }
+    pin_note: >
+      Pin 8 is the cathode and one end of the heater, joined inside, so the supply's B+ comes from pin 8. The heater
+      needs its own 5 V winding: never the 6.3 V one the other tubes share, which sits near ground.
+  5Y3GT:
+    model: 5Y3GT
+    description: Full-wave rectifier tube, octal
+    package: octal
+    pins: { plate1: 4, plate2: 6, cathode: 8 }
+    other: { 1: Not connected, 2: Filament, 3: Not connected, 5: Not connected, 7: Not connected }
+    pin_note: >
+      This tube has no separate cathode: the hot filament between pins 2 and 8 gives off the electrons, so the supply's
+      B+ is taken from pin 8 (or 2). It needs its own 5 V winding, which sits at the full B+ voltage.
+
 transformer:
   1750H:
     model: 1750H

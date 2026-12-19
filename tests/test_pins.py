@@ -42,7 +42,7 @@ def test_the_datasheet_numbers():
 def test_every_part_with_three_or_more_legs_says_where_they_are():
     """A pinout, or a note saying how to find out (old germanium transistors weren't standard)."""
     c = catalog.load()
-    for kind in ("transistor", "opamp", "triode", "pentode"):
+    for kind in ("transistor", "opamp", "triode", "pentode", "rectifier"):
         for name, e in c[kind].items():
             assert "package" in e or e.get("pin_note"), f"{kind} {name}"
 
@@ -58,7 +58,7 @@ def test_a_twin_part_uses_the_half_its_drawing_says():
     assert pins("Pins.labels(j.v, 1)", v=tube) == {"plate": "6", "grid": "7", "cathode": "8"}
 
 
-@pytest.mark.parametrize("kind,name", [(k, n) for k in ("opamp", "triode", "pentode", "transistor")
+@pytest.mark.parametrize("kind,name", [(k, n) for k in ("opamp", "triode", "pentode", "rectifier", "transistor")
                                        for n, e in catalog.load()[k].items() if "package" in e] + [("pot", "pot")])
 def test_the_picture_numbers_every_pin_and_tags_the_parts_own(kind, name):
     part = {"kind": kind, **({"part": name} if kind != "pot" else {"value": 1e5})}

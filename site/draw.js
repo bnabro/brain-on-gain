@@ -100,6 +100,17 @@
         continue;
       }
       const nums = root.Pins?.labels(p, g.unit) || {}, pin = (n, x, y, a = "middle") => (nums[n] ? tx(x, y, nums[n], SOFT, a, 11) : ""); // the real part's pin numbers, by each lead
+      if (p.kind === "rectifier") { // centre at g.at: the two plates left and right, the cathode between them, its lead down
+        const [x, y] = g.at;
+        let body = `<circle cx="${x}" cy="${y}" r="34" fill="transparent" stroke="${c}" stroke-width="2"/>` +
+          ln(`M${x - 16} ${y - 12}V${y + 12}M${x - 16} ${y}H${x - 50}`, c, 3) + ln(`M${x + 16} ${y - 12}V${y + 12}M${x + 16} ${y}H${x + 50}`, c, 3) + // plates
+          ln(`M${x - 6} ${y - 14}V${y + 20}H${x + 6}V${y - 14}M${x} ${y + 20}V${y + 50}`, c);                                                          // cathode
+        body += pin("plate1", x - 42, y - 10) + pin("plate2", x + 42, y - 10) + pin("cathode", x + 6, y + 46, "start");
+        const [dx, dy, anchor] = g.label || [44, 30, "start"];
+        body += tx(x + dx, y + dy - 4, short, c, anchor, 14) + tx(x + dx, y + dy + 13, val, c, anchor, 13);
+        s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${aria}">${body}</g>`;
+        continue;
+      }
       if (p.kind === "triode" || p.kind === "pentode") { // centre at g.at: plate up, grid left, cathode down; a pentode's screen to the right
         const [x, y] = g.at, pent = p.kind === "pentode", r = pent ? 40 : 34, top = pent ? 60 : 50, gy = pent ? 10 : 0, ky = pent ? 24 : 18, py = pent ? -28 : -16;
         const gs = g.flip && !pent ? -1 : 1; // flip: true puts a triode's grid on the right

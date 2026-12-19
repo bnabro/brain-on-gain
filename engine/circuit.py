@@ -22,10 +22,11 @@ KINDS = {
     "transistor": ("collector", "base", "emitter"),
     "triode": ("plate", "grid", "cathode"),
     "pentode": ("plate", "screen", "grid", "cathode"),  # beam power tubes (6L6, KT88) too
+    "rectifier": ("plate1", "plate2", "cathode"),  # a full-wave rectifier tube: each plate passes current to the cathode only
     "mains": 2,  # the wall socket: value in volts RMS, and `freq` (60 Hz unless it says)
     "transformer": None,  # two pins per winding it uses, start then end of each, in the order of `windings`
 }
-TUBES = ("triode", "pentode")
+TUBES = ("triode", "pentode", "rectifier")
 NEEDS_VALUE = {"resistor", "capacitor", "inductor", "battery", "source", "pot", "mains"}
 LEAK = 1e9  # ohms from each transformer winding to ground, as site/circuit.js
 TAPERS = {"linear", "audio", "reverse"}  # B, A and C on a pot's label
@@ -153,7 +154,7 @@ def settings(doc, changes=None):
             out[pid] = 1.0  # how hard the input pushes: the signal is multiplied by this
         elif "value" in p:
             out[pid] = number(p["value"])
-        if p["kind"] in ("transistor", "diode"):
+        if p["kind"] in ("transistor", "diode") + TUBES:
             out[pid + ".model"] = str(p["model"])  # which model it uses: settings can swap it
         if p["kind"] == "mains":
             out[pid + ".off"] = float("inf")  # seconds until it's switched off
@@ -227,8 +228,9 @@ def netlist(doc, changes=None, source="", title=None):
             diodes.add(m)
             lines.append(f"D{pid} {node(pins[0])} {node(pins[1])} {diode_name(m)}")
         elif k in TUBES:
-            lines += tube_lines(pid, k, pins, p["model"])
-            diodes.add("tube-grid")
+            lines += tube_lines(pid, k, pins, v[pid + ".model"])
+            if k != "rectifier":
+                diodes.add("tube-grid")
         elif k == "opamp":
             m = str(p["model"])
             used.add(m)
@@ -302,6 +304,10 @@ def tube_lines(pid, kind, pins, name):
     """A tube for ngspice: Koren's equations as behavioral current sources, the grid-current
     diode, and the capacitances between the electrodes. The same as site/circuit.js solves."""
     t, node = tube(kind, name), lambda n: "0" if n == GROUND else n
+    if kind == "rectifier":  # a vacuum diode from each plate to the cathode: I = k V^ex, none the other way
+        k = node(pins["cathode"])
+        return [f"B{pid}a{n} {node(pins[plate])} {k} I={t['k']:.9g}*pow(uramp(v({node(pins[plate])},{k})),{t['ex']:.9g})"
+                for n, plate in enumerate(("plate1", "plate2"))]
     p, g, k = node(pins["plate"]), node(pins["grid"]), node(pins["cathode"])
     vg, vp = f"v({g},{k})", f"v({p},{k})"
     lines = []

@@ -243,6 +243,26 @@ pentode:
 # with turns: 1 would have, and `coupling` how completely the windings share their magnetism:
 # coupling = sqrt(1 - leakage inductance / inductance). A winding's start is its first pin, so every
 # winding's voltage rises from its first pin to its second at the same moment.
+# Full-wave rectifier tubes: two plates and a cathode. Each plate passes current to the cathode only, and how much
+# follows a vacuum diode's law, I = k × V^ex: about the 3/2 power of the voltage across it. That law, not a fixed
+# drop, is why a tube rectifier sags: the harder the amp pulls, the more voltage the rectifier keeps for itself.
+# k and ex are fitted to each tube's published plate curve. tests/test_rectifiers.py checks them against those points.
+rectifier:
+  5AR4:
+    about: >
+      Also sold as the GZ34: the rectifier in the Deluxe Reverb and most blackface Fenders, and the stiffest of the
+      common ones. Fitted to Telefunken's GZ34 curve (5 V at 50 mA, 10 V at 125 mA, 15 V at 220 mA, 20 V at 350 mA,
+      30 V at 650 mA, each plate): within 5%.
+    k: 0.0048041
+    ex: 1.4306
+  5Y3GT:
+    about: >
+      The rectifier in tweed Champs, Princetons and Deluxes, and the softest of the common ones: about five times the
+      voltage drop of a 5AR4 at the same current (50 V against 10 V at 125 mA). Fitted to GE's curve for each section (17 V at 25 mA, 50 V at
+      125 mA, 108 V at 400 mA, and seven points between): within 2%.
+    k: 0.00035531
+    ex: 1.4987
+
 transformer:
   1750H:
     about: >

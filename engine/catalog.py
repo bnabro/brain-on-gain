@@ -9,7 +9,7 @@ import yaml
 from engine.circuit import CIRCUITS, CircuitError, models, number, opamp_parts, transformer, tube
 
 SEMICONDUCTORS = ("diode", "transistor", "opamp")
-NUMBERED = SEMICONDUCTORS + ("triode", "pentode", "transformer")  # bought by part number, each tied to a simulation model
+NUMBERED = SEMICONDUCTORS + ("triode", "pentode", "rectifier", "transformer")  # bought by part number, each tied to a simulation model
 LIMIT = 1e-6  # values match when they agree to a millionth
 
 
@@ -230,7 +230,7 @@ def bom(doc):
             shared = "One chip holds both " + " and ".join(r["refs"]) if len(r["refs"]) == 2 else f"Each chip holds {per} of these"
             r["note"] = (r["note"] + " " if r["note"] else "") + shared + "."
         out.append(r)
-    order = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "triode", "pentode", "transformer", "battery"]
+    order = ["resistor", "capacitor", "pot", "diode", "transistor", "opamp", "triode", "pentode", "rectifier", "transformer", "battery"]
     return sorted(out, key=lambda r: (order.index(r["kind"]), r["refs"][0]))
 
 
@@ -239,7 +239,7 @@ def simulation(kind, model):
     m = models()[kind][str(model)]
     if kind == "opamp":
         return {"name": str(model), **opamp_parts(m)}
-    if kind in ("triode", "pentode"):
+    if kind in ("triode", "pentode", "rectifier"):
         return tube(kind, model)
     if kind == "transformer":
         return transformer(model)
