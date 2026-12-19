@@ -103,7 +103,9 @@
       else if (p.kind === "inductor") L.push([a, b, v(id)]);
       else if (p.kind === "battery" || p.kind === "source") V.push([a, b, v(id)]);
       else if (p.kind === "input") { input = V.length; V.push([a, b, 0]); }
-      else if (p.kind === "mains") { S.push({ k: V.length, amp: v(id) * Math.SQRT2, freq: p.freq || 60 }); V.push([a, b, 0]); } // value in volts RMS, as the wall is rated
+      else if (p.kind === "mains") { // value in volts RMS, as the wall is rated; "<id>.off" switches it off that many seconds in
+        S.push({ k: V.length, amp: v(id) * Math.SQRT2, freq: p.freq || 60, off: (settings && settings[id + ".off"]) ?? Infinity }); V.push([a, b, 0]);
+      }
       else if (p.kind === "transformer") { // windings on one core: each a coil behind its own resistance, all linked
         const m = p.model, used = p.windings || Object.keys(m.windings), first = L.length;
         used.forEach((name, w) => {
@@ -443,7 +445,7 @@
     const net = pieces(doc, settings), h = 1 / (rate * over), points = [doc.output, ...watch];
     const op = settle(net, points);
     const { W, K, R, nc, ns } = reduce(net, (c) => (1.5 * c) / h, (c) => c / h, points, (l) => (1.5 * l) / h, (l) => l / h), rows = W.length, m = W[0].length;
-    const mem0 = 2 + ns, wave = (time, out) => { net.S.forEach((s, q) => { out[q] = s.amp * Math.sin(2 * Math.PI * s.freq * time); }); return out; }; // sine sources at a moment
+    const mem0 = 2 + ns, wave = (time, out) => { net.S.forEach((s, q) => { out[q] = time < s.off ? s.amp * Math.sin(2 * Math.PI * s.freq * time) : 0; }); return out; }; // sine sources at a moment
     const sines = new Float64Array(ns);
     // For the rare step that won't settle: the same circuit, stepped eight times finer with backward
     // Euler (simpler and very stable). Built only if it's ever needed.

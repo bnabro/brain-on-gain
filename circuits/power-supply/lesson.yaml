@@ -1,0 +1,197 @@
+# Module 3, lesson 4. Steps are shown at both depths unless they say `depth: engineer`.
+# `engineer:` sections and `predict:` questions only appear at the Engineer depth.
+# This circuit runs from the wall, so there's nothing to hear: each step shows a scope instead, the
+# voltage at some points over time from the moment it's switched on (`scope:`, see site/lessonkit.js).
+# Anything in {braces} is worked out from the circuit, so it's always true.
+
+id: power-supply
+number: 4
+title: Power supplies
+summary: Transformer, rectifier and filter capacitors, turning the wall socket into the steady voltages an amp runs on.
+listen: none
+
+scope:
+  seconds: 2
+  show: [bplus]
+  labels: { line: The wall, ra: One half of the winding, rb: The other half, bplus: "B+ (the main supply)", pre: The preamp supply }
+
+controls:
+  C1: { label: Reservoir capacitor, min: 8u, max: 100u, log: true, show: farads, low: Small, high: Big }
+  POWER: { label: How hard the power tubes work, min: 2.2k, max: 33k, log: true, show: ohms, low: Flat out, high: Idling }
+
+steps:
+  - id: wall
+    nav: The wall
+    title: From the wall, through the transformer
+    parts: [WALL, PT]
+    scope: { seconds: 0.5, show: [line, ra], window: [0.45, 0.5] }
+    lead: >
+      Tubes need a few hundred volts, steady, and the wall gives you 120 volts that reverses sixty times a second. The
+      power transformer does the first part. The wall drives its primary winding; the changing magnetism in the iron
+      core drives the secondary, which has more turns, so its voltage swings further. The two sides aren't wired together
+      at all: the power crosses by magnetism alone.
+    now: The wall swings to {high("line")|volts} either way. Each half of the secondary swings to {high("ra")|volts}.
+    try: Look at the two waves. They rise and fall together, one just bigger than the other.
+    after:
+      - title: What 120 volts means
+        text: >
+          The wall's 120 volts is its RMS value, the steady voltage that would heat a heater just as much. The wave itself
+          peaks at 1.41 times that, {high("line")|volts}. Every voltage on a transformer's label is RMS too.
+    engineer:
+      - title: Turns ratio
+        text: >
+          A transformer's voltages are in the ratio of its turns. Hammond rates this one's secondary at 650 volts with a
+          centre tap: 325 volts each side, or {325 / 120|n} times the wall. Working, it gives a little less, because the
+          current the diodes pull in short bursts drops voltage in the windings' own resistance: here each half swings to
+          {high("ra") / high("line")|n} times the wall's peak.
+
+  - id: rectify
+    nav: Rectifier
+    title: Diodes make it push one way
+    parts: [D1, D2]
+    scope: { seconds: 0.5, show: [ra, rb, bplus], window: [0.45, 0.5] }
+    set: { C1: 8u }
+    compare: { labels: [With an 8 µF capacitor, With the 32 µF one], settings: { C1: 32u } }
+    lead: >
+      The centre of the secondary is grounded, so while one end swings up the other swings down. Each end feeds a diode,
+      and a diode only lets current through one way: into the supply, never back out. So whichever end is higher at the
+      moment pushes the supply up, and the supply gets a push 120 times a second. This is a <b>full-wave rectifier</b>.
+    now: With a small 8 µF capacitor, B+ swings between {low("bplus")|volts} and {high("bplus")|volts}.
+    try: Follow B+ against the two halves of the winding. It's only pushed up near the top of each one.
+    after:
+      - title: Tube rectifiers
+        text: >
+          Many classic amps use a rectifier tube instead, two diodes in one bottle with a heater, like a 5AR4. It drops more
+          voltage, more so the harder the amp is played, which softens the attack of loud notes. Players call that
+          <b>sag</b>.
+
+  - id: reservoir
+    nav: Reservoir
+    title: The reservoir capacitor
+    parts: [C1]
+    controls: [C1]
+    scope: { seconds: 2, show: [bplus], window: [1.95, 2] }
+    set: { C1: 32u }
+    compare: { labels: [Your setting, Stock], stock: true }
+    lead: >
+      Between pushes, something has to feed the amp. That's the reservoir capacitor: it fills up near the top of each
+      push and drains into the tubes until the next one. It can't refill completely in the moment the diodes conduct, and
+      it drains in between, so the supply wobbles. That wobble is <b>ripple</b>, 120 times a second, and it's where an
+      amp's hum comes from.
+    now: B+ averages {avg("bplus")|volts}, with {ripple("bplus")|volts} of ripple.
+    try: Make the capacitor bigger and smaller. A bigger one drains less between pushes.
+    after:
+      - title: Bigger isn't free
+        text: >
+          A huge reservoir capacitor makes the diodes pass enormous pulses of current to fill it at switch-on, which is hard
+          on the transformer, the diodes and a rectifier tube. Amp designers pick the size the rectifier can take.
+    engineer:
+      - title: A rule of thumb
+        text: >
+          If the capacitor fed the amp for the whole time between pushes, the ripple would be the current divided by
+          (120 × the capacitance): {(avg("bplus") / POWER + avg("pre") / PREAMP + avg("bplus") / RBL) / (120 * C1)|volts}.
+          The real ripple, {ripple("bplus")|volts}, is less, because the diodes start refilling it before the gap is over.
+          The rule is a worst case, which is the right way round for a designer.
+
+  - id: sag
+    nav: Sag
+    title: Playing loud makes the supply sag
+    parts: [POWER]
+    controls: [POWER]
+    scope: { seconds: 2, show: [bplus], window: [1.95, 2] }
+    set: { C1: 32u, POWER: 3.3k }
+    compare: { labels: [Your setting, Idling], settings: { POWER: 33k } }
+    lead: >
+      The power tubes draw much more current when you play loud than when they're idling. More current drains the
+      reservoir faster between pushes, and drops more voltage in the transformer's own windings. So the supply voltage
+      falls when you dig in, and the ripple grows.
+    now: The power tubes draw {1000 * avg("bplus") / POWER|n} mA. B+ sits at {avg("bplus")|volts}, against {avg("bplus", "compare")|volts} idling.
+    try: Sweep from idling to flat out and watch B+ fall.
+    after:
+      - title: Why it matters to your sound
+        text: >
+          Less voltage on the plates means less headroom, so a sagging amp clips sooner on loud notes and recovers as they
+          fade. A solid-state rectifier like this one sags a little; a tube rectifier, more.
+
+  - id: filter
+    nav: Smoothing
+    title: Smoothing it again for the preamp
+    parts: [RD, C2, PREAMP]
+    scope: { seconds: 2, show: [bplus, pre], window: [1.95, 2] }
+    set: { C1: 32u, POWER: 3.3k }
+    lead: >
+      The power tubes can live with some ripple, but the preamp can't: it turns tiny signals into big ones, so ripple on its
+      supply comes out as hum. So the preamp is fed through a resistor into a second capacitor. The capacitor holds the
+      voltage steady, and the resistor stops the ripple pushing straight through. It's the same low-pass filter as a
+      treble cut, filtering a power supply instead of a guitar.
+    now: The preamp supply sits at {avg("pre")|volts}, with only {ripple("pre")|volts} of ripple, against {ripple("bplus")|volts} on B+.
+    try: Compare the two lines. The preamp's is lower, and almost flat.
+    after:
+      - title: Stage after stage
+        text: >
+          Real amps chain several of these, one for the power tubes' screens, one for each preamp stage, so the most sensitive
+          first stage gets the smoothest supply. A tech checking for hum measures each one in turn.
+    predict:
+      ask: >
+        Ripple at 120 Hz is smoothed by the dropping resistor and the capacitor after it, by about 2π × 120 × R × C. With the
+        {RD|ohms} resistor and {C2|farads} capacitor, how many times smaller is the ripple on the preamp supply?
+      answer: 2 * pi * 120 * RD * C2
+      unit: n
+      check: ripple("bplus") / ripple("pre")
+      agree: 0.2
+      explain: >
+        2π × 120 × {RD|ohms} × {C2|farads} is {answer|n}. The simulation says {check|n}. It's not exact, because the
+        ripple isn't a pure 120 Hz wave and the preamp draws current too.
+
+  - id: switch-off
+    nav: Switching off
+    title: The charge stays after you switch off
+    parts: [RBL, C1, C2]
+    scope: { seconds: 5, show: [bplus, pre], window: [0, 5] }
+    set: { C1: 32u, WALL.off: 0.5, POWER: 1G, PREAMP: 1G }
+    compare: { labels: [With the bleeder resistor, Without it], settings: { RBL: 1e12 } }
+    lead: >
+      Here the amp is switched off half a second in, with the tubes cold, the way it is in standby or once they've cooled.
+      Nothing draws from the capacitors any more except the bleeder resistor, which drains them slowly on purpose.
+    now: >
+      Four and a half seconds after switching off, B+ still holds {when("bplus", 5)|volts}. Without the bleeder it would
+      still hold {when("bplus", 5, "compare")|volts}, and keep it for a very long time.
+    try: Compare with and without the bleeder. Neither is safe to touch.
+    after:
+      - title: Never trust a switched-off amp
+        text: >
+          A charge of a few hundred volts across your chest can stop your heart. Before you touch anything inside an amp,
+          unplug it, drain the capacitors with a resistor and clip leads, and measure B+ with your meter until it reads
+          nothing. The bleeder helps, but bleeders fail open. Then measure again. The safety lesson goes through it step by step.
+    engineer:
+      - title: How long it takes
+        text: >
+          The capacitors drain through the bleeder with a time constant of R × C, here about
+          {RBL * (C1 + C2)|n} seconds. It takes five time constants, about {5 * RBL * (C1 + C2)|n} seconds, to drain below
+          1% of the {when("bplus", 0.49)|volts} it started at. Without a working bleeder it can take hours. Either way, you
+          measure before you touch.
+
+drawing:
+  size: [1090, 270]
+  wires:
+    - [120, 150, 120, 140, 200, 140]
+    - [200, 200, 200, 230, 120, 230, 120, 210]
+    - [280, 170, 320, 170]
+    - [280, 110, 340, 110]
+    - [280, 230, 340, 230]
+    - [400, 110, 720, 110]
+    - [400, 230, 420, 230, 420, 110]
+    - [800, 110, 1000, 110]
+  dots: [[280, 170], [420, 110], [460, 110], [560, 110], [660, 110], [880, 110]]
+  grounds: [[120, 230], [320, 170], [460, 190], [560, 190], [660, 190], [880, 190], [1000, 190]]
+  parts:
+    WALL: { from: [120, 150], to: [120, 210], short: Wall, label: [-28, 0, end] }
+    PT: { at: [240, 170], short: PT, tags: ["120 V", "325 V", "325 V"] }
+    D1: { from: [340, 110], to: [400, 110], short: D1 }
+    D2: { from: [340, 230], to: [400, 230], short: D2 }
+    C1: { from: [460, 110], to: [460, 190], short: Reservoir }
+    RBL: { from: [560, 110], to: [560, 190], short: Bleeder }
+    POWER: { from: [660, 110], to: [660, 190], short: Power tubes }
+    RD: { from: [720, 110], to: [800, 110], short: RD }
+    C2: { from: [880, 110], to: [880, 190], short: C2 }
+    PREAMP: { from: [1000, 110], to: [1000, 190], short: Preamp }

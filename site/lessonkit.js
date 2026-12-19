@@ -83,6 +83,22 @@
 
   // ---- the circuit, as a lesson sees it ----
   const SWEEP = Array.from({ length: 241 }, (_, i) => 30 * Math.pow(600, i / 240)); // 30 Hz to 18 kHz
+
+  /* A scope: the circuit run from the moment it's switched on, every point watched. For circuits that
+     run from the wall, like a power supply. `scope.seconds` long, sampled SCOPE_RATE times a second. */
+  const SCOPE_RATE = 24000; // plenty for 60 Hz and the short pulses a rectifier passes
+  const points = (doc) => [...new Set(Object.values(doc.parts).flatMap((p) => (Array.isArray(p.pins) ? p.pins : Object.values(p.pins))))].filter((n) => n !== "gnd");
+  const runs = new WeakMap(); // recent runs of each circuit, so one change re-runs it once, not once per sentence
+  function trace(doc, settings, scope) {
+    const memo = runs.get(doc) || new Map(), key = scope.seconds + JSON.stringify(settings);
+    runs.set(doc, memo);
+    if (memo.has(key)) return memo.get(key);
+    const n = Math.round(scope.seconds * SCOPE_RATE), r = C.run(doc, settings, new Float64Array(n), SCOPE_RATE, 1, null, points(doc));
+    const out = { rate: SCOPE_RATE, n, waves: r.watched };
+    memo.set(key, out);
+    if (memo.size > 24) memo.delete(memo.keys().next().value);
+    return out;
+  }
   function env(doc, settings, compare, extra = {}) {
     const value = (id) => (settings && id in settings ? settings[id] : doc.parts[id].kind === "pot" ? doc.parts[id].position : doc.parts[id].value);
     const pot = (id) => { const p = doc.parts[id]; if (p?.kind !== "pot") throw Error(`${id} isn't a knob`); return p; };
@@ -91,7 +107,17 @@
     const curve = {}, at = (set, f, node) => C.response(doc, set, [f], node)[0];
     let rest = null;
     const sweep = (set = settings) => (curve[JSON.stringify(set)] ??= C.response(doc, set, SWEEP));
-    const { tone, ...more } = extra, tones = tone == null ? null : [].concat(tone), spec = {};
+    const { tone, scope, ...more } = extra, tones = tone == null ? null : [].concat(tone), spec = {}, traces = {};
+    const scoped = (which) => { // this setting (or the comparison) on the scope
+      if (!scope) throw Error("this step has no scope");
+      const set = which === "compare" ? compare : settings;
+      return (traces[JSON.stringify(set)] ??= trace(doc, set, scope));
+    };
+    const wave = (node, which) => { const w = scoped(which).waves[node]; if (!w) throw Error(`no point called ${node}`); return w; };
+    const settled = (node, which) => { // the end of the run: the last two cycles of the wall's 60 Hz, once things have settled
+      const r = scoped(which), from = Math.max(0, r.n - Math.round(r.rate / 30));
+      return wave(node, which).subarray(from);
+    };
     const tonal = (which) => { // the steady tone's spectrum, in this setting or the comparison
       if (!tones) throw Error("this step has no tone");
       const set = which === "compare" ? compare : settings;
@@ -133,6 +159,14 @@
       top: (which) => tonal(which).top - tonal(which).mean,
       level: (f, which) => { const s = tonal(which); return s.amps[Math.round(f / s.base)] / Math.max(...s.amps); }, // a pitch against the loudest
       undertone: (which) => { const s = tonal(which), big = Math.max(...s.amps); return s.amps.findIndex((a) => a >= big / 100) * s.base; },
+      // on the scope, at the end of the run: avg("x") the average at point x, ripple("x") how far it swings top to
+      // bottom, high("x") and low("x"); when("x", t) the voltage t seconds after switching on. Add "compare"
+      // for the comparison setting.
+      avg: (node, which) => { const w = settled(node, which); let s = 0; for (const v of w) s += v; return s / w.length; },
+      ripple: (node, which) => { const w = settled(node, which); let a = Infinity, b = -Infinity; for (const v of w) { a = Math.min(a, v); b = Math.max(b, v); } return b - a; },
+      high: (node, which) => Math.max(...settled(node, which)),
+      low: (node, which) => Math.min(...settled(node, which)),
+      when: (node, t, which) => wave(node, which)[Math.min(scoped(which).n - 1, Math.max(0, Math.round(t * SCOPE_RATE)))],
       // where the treble has fallen 3 dB below the level at 100 Hz; corner("x") for the part after point x,
       // corner("x", "y") for the part between points x and y
       corner: (from, to) => {
@@ -184,6 +218,6 @@
     return v;
   }
 
-  const api = { parse, evaluate, env, calc, fill, FORMAT, readAnswer, SWEEP, spectrum, TONE_RATE };
+  const api = { parse, evaluate, env, calc, fill, FORMAT, readAnswer, SWEEP, spectrum, TONE_RATE, trace, SCOPE_RATE };
   if (typeof module !== "undefined") module.exports = api; else root.LessonKit = api;
 })(typeof self !== "undefined" ? self : this);

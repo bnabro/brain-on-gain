@@ -136,6 +136,8 @@ def settings(doc, changes=None):
             out[pid] = number(p["value"])
         if p["kind"] in ("transistor", "diode"):
             out[pid + ".model"] = str(p["model"])  # which model it uses: settings can swap it
+        if p["kind"] == "mains":
+            out[pid + ".off"] = float("inf")  # seconds until it's switched off
     for pid, v in (changes or {}).items():
         if pid not in out:
             raise CircuitError(f"there is no part called {pid}")
@@ -179,7 +181,11 @@ def netlist(doc, changes=None, source="", title=None):
         elif k in ("battery", "source"):
             lines.append(f"V{pid} {node(pins[0])} {node(pins[1])} DC {v[pid]:.9g}")
         elif k == "mains":
-            lines.append(f"V{pid} {node(pins[0])} {node(pins[1])} DC 0 SIN(0 {v[pid] * 2 ** .5:.9g} {float(p.get('freq', 60)):.9g})")
+            amp, freq, off = v[pid] * 2 ** .5, float(p.get("freq", 60)), v[pid + ".off"]
+            if off == float("inf"):
+                lines.append(f"V{pid} {node(pins[0])} {node(pins[1])} DC 0 SIN(0 {amp:.9g} {freq:.9g})")
+            else:  # switched off part way: the wall's sine until then, nothing after
+                lines.append(f"B{pid} {node(pins[0])} {node(pins[1])} V=(time<{off:.9g})*{amp:.9g}*sin({2 * 3.141592653589793 * freq:.9g}*time)")
         elif k == "transformer":
             lines += transformer_lines(pid, p, node)
         elif k == "input":

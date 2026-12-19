@@ -38,7 +38,8 @@ taken from the makers' datasheets, with a `pin_note` wherever makers disagree. T
 a 12AX7) give a pin for each half, and a drawing picks its half with `unit: 2`. Tubes and op amps
 show those numbers beside their leads, and tapping any such part, in a lesson or the editor,
 shows the real part with each leg labelled (`site/pins.js`). Tube circuits get 630 V film
-capacitors (`type: high voltage`), and 500 V silver mica for small values (`type: silver mica`),
+capacitors (`type: high voltage`), 500 V electrolytics (`type: high voltage electrolytic`), 2 W
+resistors (`type: 2 W`, for supplies), and 500 V silver mica for small values (`type: silver mica`),
 because a pedal's 63 V parts would fail there. A capacitor type can list the values it's made in
 (`values:`) instead of a whole E series.
 
@@ -220,7 +221,10 @@ the datasheet's leakage inductance where there is one: the same coupled coils ng
 (`K` lines). The 1750H output transformer is all datasheet numbers; the 290DX power
 transformer's ratings are Hammond's, but its resistances and coupling are typical values,
 because Hammond doesn't publish them. The wall socket is `kind: mains` (volts RMS, `freq` 60
-unless it says), and a circuit run from the wall needs no guitar input.
+unless it says; `<id>.off` switches it off that many seconds in), and a circuit run from the
+wall needs no guitar input. Its lesson has nothing to hear (`listen: none`), so each step shows a
+`scope` instead: the voltage at the points it names, over time from switching on, with text
+that can quote a point's average, ripple and voltage at any moment (`site/lessonkit.js`).
 `tests/test_transformers.py` holds both against ngspice, and a supply's ripple and sag against
 the textbook.
 

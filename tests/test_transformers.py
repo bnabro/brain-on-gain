@@ -112,3 +112,36 @@ def test_the_parts_list_has_the_transformer_and_rectifiers_but_not_the_wall():
     rows = {r["part"]: r["refs"] for r in catalog.bom(SUPPLY)}
     assert rows["290DX"] == ["PT"] and rows["1N4007"] == ["D1", "D2"]
     assert not any("WALL" in refs for refs in rows.values())
+
+
+LESSON = circuit.load("power-supply")
+
+
+def scope_run(doc, settings, seconds, tag, points=("bplus", "pre")):
+    """The lesson's circuit over time in ngspice and on the page, at the rate the page's scope uses."""
+    from engine.sim import ROOT
+    import json
+    import subprocess
+    rate = 24000
+    t, *vs = run_text(circuit.netlist(doc, settings), tag, f"tran {1 / rate:.9g} {seconds:.9g} 0 {1 / rate:.9g}", [f"v({p})" for p in points])
+    n = int(seconds * rate)
+    want = {p: np.interp(np.arange(n) / rate, t, v) for p, v in zip(points, vs)}
+    script = ("const K=require('./site/lessonkit.js');let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{const j=JSON.parse(t);"
+              "const r=K.trace(j.doc,j.settings,{seconds:j.seconds});process.stdout.write(JSON.stringify(Object.fromEntries(j.points.map(p=>[p,Array.from(r.waves[p])]))))})")
+    got = json.loads(subprocess.run(["node", "-e", script], input=json.dumps({"doc": circuit.for_browser(doc), "settings": settings, "seconds": seconds, "points": points}),
+                                    text=True, capture_output=True, check=True, cwd=ROOT).stdout)
+    return {p: np.array(got[p][:n]) for p in points}, want
+
+
+def test_the_lessons_supply_matches_ngspice():
+    got, want = scope_run(LESSON, {}, .6, "lesson_supply")
+    for p in got:
+        assert np.max(abs(got[p] - want[p])) < .005 * want[p].max(), p
+
+
+def test_switching_the_wall_off_matches_ngspice():
+    settings = {"WALL.off": .3, "POWER": 1e9, "PREAMP": 1e9}
+    got, want = scope_run(LESSON, settings, 1.5, "lesson_off")
+    for p in got:
+        assert np.max(abs(got[p] - want[p])) < .005 * want[p].max(), p
+    assert got["bplus"][-1] > 300  # still lethal a second after switching off

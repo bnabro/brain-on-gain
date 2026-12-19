@@ -24,10 +24,10 @@
       for (let i = 0; i < 4; i++) d += `A${r} ${r} 0 0 ${ux + uy > 0 ? 1 : 0} ${pt(s0 + 2 * r * (i + 1))}`;
       return ln(d + `L${pt(len)}`, c);
     }
-    if (kind === "input" || kind === "source" || kind === "battery") {
+    if (kind === "input" || kind === "mains" || kind === "source" || kind === "battery") { // the wall socket is a sine source too
       const r = 20;
       return ln(`M${pt(0)}L${pt(mid - r)}M${pt(mid + r)}L${pt(len)}`, c) + `<circle cx="${pt(mid).split(" ")[0]}" cy="${pt(mid).split(" ")[1]}" r="${r}" fill="none" stroke="${c}" stroke-width="2.5"/>` +
-        (kind === "input" ? ln(`M${pt(mid, -11)}C${pt(mid - 12, -5)} ${pt(mid - 12, 5)} ${pt(mid, 0)}S${pt(mid + 12, 5)} ${pt(mid, 11)}`, c, 2) : tx(+pt(mid).split(" ")[0], +pt(mid).split(" ")[1] + 5, "+", c));
+        (kind === "input" || kind === "mains" ? ln(`M${pt(mid, -11)}C${pt(mid - 12, -5)} ${pt(mid - 12, 5)} ${pt(mid, 0)}S${pt(mid + 12, 5)} ${pt(mid, 11)}`, c, 2) : tx(+pt(mid).split(" ")[0], +pt(mid).split(" ")[1] + 5, "+", c));
     }
     if (kind === "diode") return ln(`M${pt(0)}L${pt(len)}`, c) + `<path d="M${pt(mid - 9, -11)}L${pt(mid - 9, 11)}L${pt(mid + 9)}Z" fill="${c}"/>` + ln(`M${pt(mid + 9, -12)}L${pt(mid + 9, 12)}`, c, 3);
     return ln(`M${pt(0)}L${pt(len)}`, c);
@@ -40,6 +40,21 @@
        valueText  (pid) => the value printed under a part
        between    SVG to put above the wiring but under the parts (the editor's hit areas)
      Wires, labels and grounds carry data-wire / data-label / data-ground with their index. */
+  // Where each winding of a transformer sits, drawn at g.at: the first g.left windings (1 unless it says)
+  // on the left of the core, the rest on the right, each a coil 60 tall. Windings that meet (one's end is
+  // the next one's start, a centre tap) stack end to end; others leave a gap. Same in draw.js and schematic.js.
+  function windings(part, g) {
+    const n = part.pins.length / 2, left = g.left ?? 1, out = [];
+    for (const side of [0, 1]) {
+      const ids = [...Array(n).keys()].filter((w) => (w < left) === !side), meets = (i) => i && part.pins[2 * ids[i - 1] + 1] === part.pins[2 * ids[i]];
+      let total = 0;
+      ids.forEach((w, i) => { total += (i && !meets(i) ? 20 : 0) + 60; });
+      let y = g.at[1] - total / 2;
+      ids.forEach((w, i) => { if (i && !meets(i)) y += 20; out[w] = { side, x: g.at[0] + (side ? 40 : -40), top: y, bottom: y + 60 }; y += 60; });
+    }
+    return out;
+  }
+
   function circuit(d, parts, { values = {}, hot = new Set(), valueText = () => "", between = "" } = {}) {
     const col = (pid) => (hot.has(pid) ? Y : L);
     let s = "";
@@ -65,6 +80,22 @@
           ln(`M${x - 8} ${y - 8}L${x + 20} ${y - 30}V${y - 50}M${x - 8} ${y + 8}L${x + 20} ${y + 30}V${y + 50}`, c) + `<path d="${arrow}" fill="${c}"/>`;
         const [dx, dy, anchor] = g.label || [38, 0, "start"];
         body += tx(x + dx, y + dy - 4, short, c, anchor, 14) + tx(x + dx, y + dy + 13, val, c, anchor, 13);
+        s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${aria}">${body}</g>`;
+        continue;
+      }
+      if (p.kind === "transformer") { // windings either side of the core, a dot at each winding's start
+        const ws = windings(p, g), x = g.at[0], tops = ws.map((w) => w.top), bottoms = ws.map((w) => w.bottom);
+        let body = `<rect x="${x - 26}" y="${Math.min(...tops)}" width="52" height="${Math.max(...bottoms) - Math.min(...tops)}" fill="transparent"/>` + // something to tap
+          ln(`M${x - 4} ${Math.min(...tops)}V${Math.max(...bottoms)}M${x + 4} ${Math.min(...tops)}V${Math.max(...bottoms)}`, c, 2.5);
+        ws.forEach((w, k) => {
+          const xc = x + (w.side ? 14 : -14), out = w.side ? 1 : -1, r = 7.5;
+          let d = `M${w.x} ${w.top}H${xc}`;
+          for (let i = 0; i < 4; i++) d += `A${r} ${r} 0 0 ${w.side ? 1 : 0} ${xc} ${w.top + 2 * r * (i + 1)}`;
+          body += ln(d + `H${w.x}`, c) + `<circle cx="${xc + out * 12}" cy="${w.top + 7}" r="2.5" fill="${c}"/>`;
+          if (g.tags?.[k]) body += tx(w.x + out * 6, (w.top + w.bottom) / 2 + 4, esc(g.tags[k]), SOFT, w.side ? "start" : "end", 12);
+        });
+        const [dx, dy, anchor] = g.label || [0, Math.min(...tops) - g.at[1] - 26, "middle"];
+        body += tx(x + dx, g.at[1] + dy, short, c, anchor, 14) + tx(x + dx, g.at[1] + dy + 16, val, c, anchor, 13);
         s += `<g class="part" data-id="${pid}" tabindex="0" role="button" aria-label="${aria}">${body}</g>`;
         continue;
       }

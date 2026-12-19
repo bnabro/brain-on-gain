@@ -125,3 +125,20 @@ def test_the_editor_explains_a_transistors_legs(editor, site):  # noqa: F811
     editor.click("#inspector summary")
     text = editor.inner_text("#inspector")
     assert "TO-92 plastic package" in text and "Pin 1: Emitter" in text
+
+
+def test_the_power_supply_lesson_shows_a_scope_and_no_player(page, site):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(site + "learn.html?lesson=power-supply", wait_until="domcontentloaded")
+    page.wait_for_selector("#steps button")
+    assert page.locator("#player").is_hidden()
+    page.click("#s-reservoir")
+    assert "The voltage over time" in page.inner_text("#curvecap") and "B+ (the main supply)" in page.inner_text("#curvecap")
+    assert page.locator("#curve path").count() > 10
+    page.fill("#c-C1", "1000")  # the biggest capacitor: less ripple
+    page.dispatch_event("#c-C1", "input")
+    assert "100 µF" in page.inner_text("#panel")
+    page.click("#circuit [data-id=PT] rect", force=True)
+    assert "Power transformer" in page.inner_text("#tip")
+    assert errors == []
