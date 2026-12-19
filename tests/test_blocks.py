@@ -10,6 +10,7 @@ import pytest
 import yaml
 
 from engine import circuit
+from engine import lesson as lessons
 from tests.test_circuit_file import ROOT, browser
 from tests.test_tubes import dry
 
@@ -30,6 +31,7 @@ def settings_to_try(name):
         tries += [step.get("set", {}), {**step.get("set", {}), **step.get("compare", {}).get("settings", {})}]
     for pid, c in lesson.get("controls", {}).items():
         tries += [{pid: c["min"]}, {pid: c["max"]}]
+    tries = [{k: (v if k.endswith(".model") else circuit.number(v)) for k, v in t.items()} for t in tries]  # "1G" -> 1e9
     return [dict(t) for t in {json.dumps(t, sort_keys=True): t for t in tries}.values()]
 
 
@@ -69,6 +71,54 @@ def test_turning_the_bias_reuses_the_phase_inverter():
     assert len(keys[0]) == 2  # the phase inverter, then the power tubes
     assert len(keys[1]) == 3 and keys[0][0] in keys[1]  # new bias: the power tubes again, the phase inverter kept
     assert len(keys[2]) == 4  # new drive: both again (the oldest kept results go first, past four)
+
+
+OVERSAMPLED = sorted(p.parent.name for p in (ROOT / "circuits").glob("*/circuit.yaml") if yaml.safe_load(p.read_text()).get("oversample"))
+
+
+@pytest.mark.parametrize("name", OVERSAMPLED)
+def test_stepping_less_often_sounds_the_same_as_stepping_eight_times_per_sample(name):
+    """A circuit can ask to be stepped fewer times per sample (oversample: in its circuit.yaml), which is faster. Here it's
+    held against stepping eight times, at every setting its lesson uses, with the lesson's own riff."""
+    doc, x = circuit.for_browser(circuit.load(name)), dry("lead")[int(.25 * RATE): int(.6 * RATE)]  # where the riff is playing
+    lesson = yaml.safe_load((ROOT / "circuits" / name / "lesson.yaml").read_text())
+    x = x * lesson.get("input_volts", 1) / abs(x).max()  # as hard as the lesson's riff
+    for setting in settings_to_try(name):
+        job = {"settings": {**circuit.settings(circuit.load(name)), **setting}, "input": list(map(float, x))}
+        coarse = np.array(browser({**job, "doc": doc})["out"])
+        fine = np.array(browser({**job, "doc": {**doc, "oversample": 8}})["out"])
+        skip = int(.05 * RATE)
+        # np.std leaves out any steady offset: the step size shifts the speaker's DC by microvolts, which no speaker plays
+        error = np.std(coarse[skip:] - fine[skip:]) / np.std(fine[skip:])
+        print(name, setting, f"{error:.3%}")
+        assert error < .005, setting
+
+
+LESSONS = sorted(p.parent.name for p in (ROOT / "circuits").glob("*/lesson.yaml")
+                 if yaml.safe_load(p.read_text()).get("listen", "dry") != "none")  # the ones you can hear
+
+
+@pytest.mark.parametrize("name", LESSONS)
+def test_a_riff_played_in_slices_sounds_the_same_as_played_whole(name):
+    """The lesson page renders a riff in slices on several cores at once, each starting half a second early (see slices
+    in site/sound.js). Joined up, they must sound the same as the riff played straight through, seams included."""
+    script = """const C = require("./site/circuit.js"), S = require("./site/sound.js"); let t = "";
+    process.stdin.on("data", (d) => (t += d)).on("end", () => {
+      const j = JSON.parse(t), x = Float32Array.from(j.input), whole = C.play(j.doc, j.settings, x, S.RATE, S.OVER, S).out;
+      const parts = S.slices(x.length, 3), joined = new Float32Array(x.length);
+      for (const p of parts) { const { x: y, skip } = S.sliceOf(x, p); joined.set(C.play(j.doc, j.settings, y, S.RATE, S.OVER, S).out.subarray(skip, skip + p.to - p.from), p.from); }
+      process.stdout.write(JSON.stringify({ whole: Array.from(whole), joined: Array.from(joined), seams: parts.slice(1).map((p) => p.from) }));
+    });"""
+    lesson, doc = lessons.load(name)  # some lessons share another lesson's circuit
+    x = dry("lead")[: int(2.4 * RATE)]
+    x = x * lesson.get("input_volts", 1) / abs(x).max()
+    got = node(script, {"doc": circuit.for_browser(doc), "settings": circuit.settings(doc), "input": list(map(float, x))})
+    whole, joined = np.array(got["whole"]), np.array(got["joined"])
+    skip = int(.05 * RATE)
+    assert np.std(joined[skip:] - whole[skip:]) < .002 * np.std(whole[skip:])
+    for seam in got["seams"]:  # just after each seam, where a slice that hadn't settled would show
+        near = slice(seam, seam + int(.05 * RATE))
+        assert np.std(joined[near] - whole[near]) < .005 * max(np.std(whole[near]), 1e-3 * np.std(whole))
 
 
 def test_a_split_must_name_points_in_the_circuit():

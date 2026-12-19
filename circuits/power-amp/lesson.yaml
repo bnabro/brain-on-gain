@@ -1,10 +1,10 @@
-# Module 3, lesson 7. Steps are shown at both depths unless they say `depth: engineer`.
+# Module 3, lesson 4. Steps are shown at both depths unless they say `depth: engineer`.
 # `engineer:` sections and `predict:` questions only appear at the Engineer depth. A step with a `scope` shows the
 # voltages over time with a steady tone going in, instead of the curve (see site/lessonkit.js).
 # Anything in {braces} is worked out from the circuit, so it's always true.
 
 id: power-amp
-number: 7
+number: 4
 title: The power amp and output transformer
 summary: Push-pull power tubes, bias, and the transformer that matches them to the speaker.
 listen: dry

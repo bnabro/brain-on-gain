@@ -1,10 +1,10 @@
-# Module 3, lesson 5. Steps are shown at both depths unless they say `depth: engineer`.
+# Module 3, lesson 2. Steps are shown at both depths unless they say `depth: engineer`.
 # `engineer:` sections and `predict:` questions only appear at the Engineer depth. A step with a
 # `tone` sends a steady tone through and shows the wave and its harmonics instead of the curve.
 # Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
 
 id: triode-stage
-number: 5
+number: 2
 title: A tube gain stage
 summary: The 12AX7 triode, how a tube amplifies, how it's biased, and why it clips the way it does.
 listen: dry

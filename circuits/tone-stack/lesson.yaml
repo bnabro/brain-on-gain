@@ -1,9 +1,9 @@
-# Module 3, lesson 6. Steps are shown at both depths unless they say `depth: engineer`.
+# Module 3, lesson 3. Steps are shown at both depths unless they say `depth: engineer`.
 # `engineer:` sections and `predict:` questions only appear at the Engineer depth.
 # Anything in {braces} is worked out from the circuit (see site/lessonkit.js), so it's always true.
 
 id: tone-stack
-number: 6
+number: 3
 title: The tone stack
 summary: Bass, middle and treble knobs that all change each other, and why.
 listen: dry

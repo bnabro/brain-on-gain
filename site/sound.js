@@ -3,36 +3,42 @@
 (function (root) {
   const RATE = 48000, OVER = 4;
 
-  // 4x upsampling and downsampling with one windowed-sinc filter.
-  const TAPS = 32 * OVER + 1, FIR = new Float64Array(TAPS);
-  for (let i = 0, sum = 0; i < TAPS; i++) {
-    const x = i - (TAPS - 1) / 2, fc = 0.46 / OVER;
-    const sinc = x ? Math.sin(2 * Math.PI * fc * x) / (Math.PI * x) : 2 * fc;
-    const w = 0.42 - 0.5 * Math.cos((2 * Math.PI * i) / (TAPS - 1)) + 0.08 * Math.cos((4 * Math.PI * i) / (TAPS - 1));
-    sum += FIR[i] = sinc * w;
-    if (i === TAPS - 1) for (let k = 0; k < TAPS; k++) FIR[k] /= sum;
-  }
-  const HALF = (TAPS - 1) / 2;
-  function up(x) {
-    const y = new Float64Array(x.length * OVER);
-    for (let n = 0; n < y.length; n++) {
-      let s = 0;
-      for (let m = Math.ceil((n - HALF) / OVER), end = Math.floor((n + HALF) / OVER); m <= end; m++)
-        if (m >= 0 && m < x.length) s += x[m] * FIR[n - m * OVER + HALF];
-      y[n] = s * OVER;
+  // Upsampling and downsampling with one windowed-sinc filter, 4x unless a circuit asks for another rate (see `at`)
+  function resampler(over) {
+    const TAPS = 32 * over + 1, FIR = new Float64Array(TAPS);
+    for (let i = 0, sum = 0; i < TAPS; i++) {
+      const x = i - (TAPS - 1) / 2, fc = 0.46 / over;
+      const sinc = x ? Math.sin(2 * Math.PI * fc * x) / (Math.PI * x) : 2 * fc;
+      const w = 0.42 - 0.5 * Math.cos((2 * Math.PI * i) / (TAPS - 1)) + 0.08 * Math.cos((4 * Math.PI * i) / (TAPS - 1));
+      sum += FIR[i] = sinc * w;
+      if (i === TAPS - 1) for (let k = 0; k < TAPS; k++) FIR[k] /= sum;
     }
-    return y;
-  }
-  function down(y) {
-    const x = new Float32Array(Math.floor(y.length / OVER));
-    for (let n = 0; n < x.length; n++) {
-      let s = 0;
-      const c = n * OVER, a = Math.max(0, c - HALF), b = Math.min(y.length - 1, c + HALF);
-      for (let m = a; m <= b; m++) s += y[m] * FIR[c - m + HALF];
-      x[n] = s;
+    const HALF = (TAPS - 1) / 2;
+    function up(x) {
+      const y = new Float64Array(x.length * over);
+      for (let n = 0; n < y.length; n++) {
+        let s = 0;
+        for (let m = Math.ceil((n - HALF) / over), end = Math.floor((n + HALF) / over); m <= end; m++)
+          if (m >= 0 && m < x.length) s += x[m] * FIR[n - m * over + HALF];
+        y[n] = s * over;
+      }
+      return y;
     }
-    return x;
+    function down(y) {
+      const x = new Float32Array(Math.floor(y.length / over));
+      for (let n = 0; n < x.length; n++) {
+        let s = 0;
+        const c = n * over, a = Math.max(0, c - HALF), b = Math.min(y.length - 1, c + HALF);
+        for (let m = a; m <= b; m++) s += y[m] * FIR[c - m + HALF];
+        x[n] = s;
+      }
+      return x;
+    }
+    return { up, down };
   }
+  const made = {};
+  const at = (over) => ({ ...(made[over] ??= resampler(over)), at }); // the same, for another rate
+  const { up, down } = at(OVER);
 
   // ---- listening chain: simple speaker-style EQ, then loudness matching ----
   function biquad(x, b0, b1, b2, a1, a2) {
@@ -75,6 +81,28 @@
     return db(mean(loud.filter((v) => db(v) > gate)));
   }
 
-  const api = { RATE, OVER, speaker, loudness, up, down };
+    /* Rendering a long riff in slices, side by side on several cores: each slice starts WARM seconds early, from the same
+     input, so the circuit's capacitors have charged and discharged into the same state they'd be in had it played all
+     along. Half a second is plenty for any circuit in the course (tests/test_blocks.py checks every lesson's). AHEAD
+     samples past the end let the resampling filter see what comes next. */
+  const WARM = 0.5, AHEAD = 64;
+  function slices(length, count) {
+    const size = Math.ceil(length / count), out = [];
+    for (let from = 0; from < length; from += size) out.push({ from, to: Math.min(length, from + size) });
+    return out;
+  }
+  function sliceOf(input, { from, to }) { // the samples a slice plays: its run-up, itself, and a little after
+    const a = Math.max(0, from - Math.round(WARM * RATE)), b = Math.min(input.length, to + AHEAD);
+    return { x: input.subarray(a, b), skip: from - a };
+  }
+  function master(out, target) { // the speaker, then one gain to the target loudness (in LUFS) without clipping
+    const x = speaker(out), level = loudness(x);
+    let g = Math.pow(10, (target - level) / 20), top = 0;
+    for (const v of x) top = Math.max(top, Math.abs(v));
+    g = Math.min(g, 0.97 / top);
+    return { audio: Float32Array.from(x, (v) => v * g), level }; // level: how loud it really is
+  }
+
+  const api = { RATE, OVER, WARM, speaker, loudness, up, down, at, slices, sliceOf, master };
   if (typeof module !== "undefined") module.exports = api; else root.Sound = api;
 })(typeof self !== "undefined" ? self : this);

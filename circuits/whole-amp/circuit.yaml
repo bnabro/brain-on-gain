@@ -1,0 +1,422 @@
+title: How an amp works
+about: >
+  A whole tube amp, built like the normal channel of a Fender Deluxe Reverb: a 12AX7 stage, the tone stack and volume,
+  a second 12AX7 stage, the phase inverter and a pair of 6V6s into the output transformer and speaker, with the
+  negative feedback loop from the speaker back to the phase inverter. The reverb channel and the power supply are left
+  out: ideal supplies stand in for the supply, at the voltages Fender's schematic marks.
+
+parts:
+  HT:
+    kind: source
+    value: 415
+    pins: [bplus, gnd]
+    name: Plate supply
+    why: The power supply's first and biggest voltage, about 415 V, for the output transformer and the power tubes' screens.
+
+  PIS:
+    kind: source
+    value: 325
+    pins: [b3, gnd]
+    name: Phase inverter supply
+    why: The same supply through a 10k resistor and another filter capacitor, smoother and lower, for the phase inverter.
+
+  PRE:
+    kind: source
+    value: 280
+    pins: [b4, gnd]
+    name: Preamp supply
+    why: >
+      One more resistor and filter capacitor down: the quietest, smoothest voltage, for the preamp tubes, where the
+      signal is smallest and hum would be amplified the most.
+
+  BIAS:
+    kind: source
+    value: -39
+    pins: [bias, gnd]
+    name: Bias supply
+    why: >
+      Holds the power tubes' grids below their cathodes, which sets how much current they draw while you're not
+      playing. Set here as in the last lesson, to about 70% of what a 6V6 can take.
+
+  IN:
+    kind: input
+    pins: [guitar, gnd]
+    name: Your guitar
+    why: The signal from your pickups, a few hundred millivolts.
+
+  RS:
+    kind: resistor
+    value: 68k
+    pins: [guitar, gi]
+    name: Grid stopper
+    why: Keeps radio and very high frequencies out of the first grid. Fender's Hi input puts two of these side by side; one is drawn here.
+
+  RG:
+    kind: resistor
+    value: 1M
+    pins: [gi, gnd]
+    name: Grid leak
+    why: Holds the first grid at 0 volts with no signal.
+
+  V1:
+    kind: triode
+    model: 12AX7
+    pins: { plate: a1p, grid: gi, cathode: k1 }
+    name: First gain stage (half a 12AX7)
+    why: Amplifies the guitar about 60 times, so the tone stack has plenty to throw away.
+
+  RK1:
+    kind: resistor
+    value: 1.5k
+    pins: [k1, gnd]
+    name: Cathode resistor (first stage)
+    why: Sets the first tube's bias, about 1.2 volts on its cathode.
+
+  CK1:
+    kind: capacitor
+    value: 22u
+    type: electrolytic
+    pins: [k1, gnd]
+    name: Cathode bypass capacitor (first stage)
+    why: Holds the cathode steady for full gain. Fender used 25 µF; 22 µF is the nearest you can buy today.
+
+  RA1:
+    kind: resistor
+    value: 100k
+    pins: [b4, a1p]
+    name: Plate resistor (first stage)
+    why: Turns the tube's changing current into a changing voltage, which feeds the tone stack.
+
+  CT:
+    kind: capacitor
+    value: 250p
+    type: silver mica
+    pins: [a1p, t]
+    name: Treble capacitor
+    why: Passes only the highest notes, straight to the top of the treble pot.
+
+  RT:
+    kind: resistor
+    value: 100k
+    pins: [a1p, s]
+    name: Slope resistor
+    why: Everything but the treble comes in through here. Its size sets the balance between the bass and treble paths.
+
+  CB:
+    kind: capacitor
+    value: 100n
+    type: high voltage
+    pins: [s, x]
+    name: Bass capacitor
+    why: Carries the bass and middle to the bottom of the treble pot, through the bass pot.
+
+  CM:
+    kind: capacitor
+    value: 47n
+    type: high voltage
+    pins: [s, m]
+    name: Mid capacitor
+    why: Leads to the fixed middle resistor, which drains some of the middle frequencies away.
+
+  TREBLE:
+    kind: pot
+    value: 250k
+    taper: audio
+    position: 0.5
+    pins: [x, tw, t]
+    name: Treble knob
+    why: Picks a blend between the treble capacitor at one end and the bass path at the other.
+
+  BASS:
+    kind: pot
+    value: 250k
+    taper: audio
+    position: 0.5
+    pins: [x, m, m]
+    name: Bass knob
+    why: A variable resistor that lifts the bottom of the treble pot away from the middle drain, keeping the bass.
+
+  RM:
+    kind: resistor
+    value: 6.8k
+    pins: [m, gnd]
+    name: Middle resistor
+    why: >
+      Where the Twin Reverb in the tone stack lesson has a middle knob, the Deluxe Reverb has this fixed 6.8k: about
+      the middle knob at its middle setting.
+
+  VOLUME:
+    kind: pot
+    value: 1M
+    taper: audio
+    position: 0.5
+    pins: [gnd, gv, tw]
+    name: Volume knob
+    why: >
+      Taps off as much of the tone stack's output as you want for the second stage. Because it comes before the
+      second stage, turning it up drives that stage, the phase inverter and the power tubes harder all at once.
+
+  V2:
+    kind: triode
+    model: 12AX7
+    pins: { plate: a2p, grid: gv, cathode: k2 }
+    name: Second gain stage (other half of the 12AX7)
+    why: Wins back what the tone stack and volume took, and more. It's the stage that breaks up first with the volume high.
+
+  RK2:
+    kind: resistor
+    value: 1.5k
+    pins: [k2, gnd]
+    name: Cathode resistor (second stage)
+    why: >
+      Fender's schematic has 820 Ω here, but shared with the reverb channel's stage. Two tubes through 820 Ω sit where
+      one would on about 1.6k, so the one tube here gets 1.5k.
+
+  CK2:
+    kind: capacitor
+    value: 22u
+    type: electrolytic
+    pins: [k2, gnd]
+    name: Cathode bypass capacitor (second stage)
+    why: Holds the second stage's cathode steady for full gain.
+
+  RA2:
+    kind: resistor
+    value: 100k
+    pins: [b4, a2p]
+    name: Plate resistor (second stage)
+    why: The second stage's plate resistor.
+
+  CC:
+    kind: capacitor
+    value: 47n
+    type: high voltage
+    pins: [a2p, mx]
+    name: Coupling capacitor
+    why: Passes the signal on to the phase inverter but not the second stage's 180 volts.
+
+  RMIX:
+    kind: resistor
+    value: 220k
+    pins: [mx, mj]
+    name: Mixing resistor
+    why: >
+      Where the normal channel joins the reverb channel on the way to the phase inverter. With the reverb channel's
+      own 220k, it halves the signal: mixing costs volume.
+
+  RMR:
+    kind: resistor
+    value: 220k
+    pins: [mj, rv]
+    name: Reverb channel's mixing resistor (stand-in)
+    stand_in: The reverb channel's mixing resistor and the stage behind it
+    why: The reverb channel's half of the mixer. With that channel silent, its end sits still, so it drains away half of this one.
+
+  CMR:
+    kind: capacitor
+    value: 47n
+    type: high voltage
+    pins: [rv, gnd]
+    name: Reverb channel's coupling capacitor (stand-in)
+    stand_in: The reverb channel's coupling capacitor, with its tube as quiet as ground
+    why: Connects the other mixing resistor to the silent reverb channel's tube, which for the signal is about the same as ground.
+
+  CPI:
+    kind: capacitor
+    value: 1n
+    type: high voltage
+    pins: [mj, ga]
+    name: Phase inverter input capacitor
+    why: >
+      Tiny on purpose. Behind it the phase inverter's first grid is free to ride up and down with the tail, through its
+      1M grid return, which is what lets the feedback at the bottom of the tail work. It also thins out the deepest bass
+      before the power tubes, where it would only make them flub.
+
+  V3:
+    kind: triode
+    model: 12AT7
+    pins: { plate: pa, grid: ga, cathode: kk }
+    name: Phase inverter, first half (12AT7)
+    why: Its grid gets the signal. Its plate swings the opposite way, as any gain stage's does.
+
+  V4:
+    kind: triode
+    model: 12AT7
+    pins: { plate: pb, grid: gb, cathode: kk }
+    name: Phase inverter, second half
+    why: >
+      Its grid is held still, but it shares its cathode with the first half. When the first half draws more current,
+      the shared cathode rises and this half draws less, so its plate swings the other way: an opposite copy.
+
+  RKK:
+    kind: resistor
+    value: 470
+    pins: [kk, tj]
+    name: Phase inverter bias resistor
+    why: Sets the two halves' bias, like a gain stage's cathode resistor.
+
+  RTL:
+    kind: resistor
+    value: 22k
+    pins: [tj, fb]
+    name: Tail resistor
+    why: The long tail the two halves share. The bigger it is, the more evenly they split the signal.
+
+  RFB:
+    kind: resistor
+    value: 47
+    pins: [fb, gnd]
+    name: Feedback resistor (to ground)
+    why: >
+      The bottom of the tail. With the 820 Ω resistor it makes a divider that hands about a twentieth of the speaker's
+      voltage to the phase inverter. Fender used 47 Ω in its one-speaker amps and 100 Ω, more feedback, in the bigger ones.
+
+  RNF:
+    kind: resistor
+    value: 820
+    pins: [spk, fb]
+    name: Negative feedback resistor
+    why: >
+      Carries a little of the speaker's voltage back to the phase inverter, the wrong way up, so the amp subtracts its
+      own output from its input. Whatever the power tubes and transformer add that wasn't in the signal (hum, a
+      lumpy bass, harsh edges) partly cancels itself out. The price is gain, and a harder edge when the amp clips.
+
+  RGA:
+    kind: resistor
+    value: 1M
+    pins: [ga, tj]
+    name: Grid return (first half)
+    why: Holds the first grid at the bottom of the bias resistor, so the tube sits a few volts negative of its cathode.
+
+  RGB:
+    kind: resistor
+    value: 1M
+    pins: [gb, tj]
+    name: Grid return (second half)
+    why: The same for the second grid.
+
+  CGB:
+    kind: capacitor
+    value: 100n
+    type: high voltage
+    pins: [gb, fb]
+    name: Second grid's capacitor
+    why: >
+      Holds the second grid still against the signal, as in the last lesson, but here it's tied to the bottom of the
+      tail instead of ground. So the feedback from the speaker lands on this grid: the phase inverter's second input,
+      the one that subtracts.
+
+  RPA:
+    kind: resistor
+    value: 82k
+    pins: [b3, pa]
+    name: Plate resistor (first half)
+    why: A little smaller than the second half's, because the second half gets a little less signal through the tail. Fender used 82k and 100k to even them up.
+
+  RPB:
+    kind: resistor
+    value: 100k
+    pins: [b3, pb]
+    name: Plate resistor (second half)
+    why: The second half's plate resistor.
+
+  CPA:
+    kind: capacitor
+    value: 100n
+    type: high voltage
+    pins: [pa, xa]
+    name: Coupling capacitor (to the first power tube)
+    why: Passes the signal to the first power tube's grid, but not the phase inverter's 200 volts.
+
+  CPB:
+    kind: capacitor
+    value: 100n
+    type: high voltage
+    pins: [pb, xb]
+    name: Coupling capacitor (to the second power tube)
+    why: The same for the second power tube.
+
+  RBA:
+    kind: resistor
+    value: 220k
+    pins: [xa, bias]
+    name: Bias feed (first power tube)
+    why: Feeds the bias voltage to the first power tube's grid, and is the load the phase inverter drives.
+
+  RBB:
+    kind: resistor
+    value: 220k
+    pins: [xb, bias]
+    name: Bias feed (second power tube)
+    why: The same for the second power tube.
+
+  RSA:
+    kind: resistor
+    value: 1.5k
+    pins: [xa, g1]
+    name: Grid stopper (first power tube)
+    why: Keeps the power tube from oscillating at radio frequencies, and softens grid current when it's driven hard.
+
+  RSB:
+    kind: resistor
+    value: 1.5k
+    pins: [xb, g2]
+    name: Grid stopper (second power tube)
+    why: The same for the second power tube.
+
+  V5:
+    kind: pentode
+    model: 6V6GT
+    pins: { plate: a1, screen: s1, grid: g1, cathode: gnd }
+    name: First power tube (6V6GT)
+    why: Pulls current through its half of the output transformer when its grid swings up, and lets go when it swings down.
+
+  V6:
+    kind: pentode
+    model: 6V6GT
+    pins: { plate: a2, screen: s2, grid: g2, cathode: gnd }
+    name: Second power tube (6V6GT)
+    why: Does the same on the opposite half of each wave, through the other half of the transformer. Push, pull.
+
+  RS1:
+    kind: resistor
+    value: 470
+    type: 2 W
+    pins: [bplus, s1]
+    name: Screen resistor (first power tube)
+    why: Feeds the screen grid, and limits its current when the tube is driven hard, before it can overheat.
+
+  RS2:
+    kind: resistor
+    value: 470
+    type: 2 W
+    pins: [bplus, s2]
+    name: Screen resistor (second power tube)
+    why: The same for the second power tube.
+
+  OT:
+    kind: transformer
+    model: 1750H
+    pins: [a1, bplus, bplus, a2, spk, gnd]
+    name: Output transformer (Hammond 1750H)
+    why: >
+      Each power tube's current flows from the centre tap through its own half of the primary, in opposite directions.
+      Their steady currents cancel in the core; their signals, being opposite, add. The secondary has 28.7 times fewer
+      turns, so it trades the plates' high voltage and small current for the low voltage and big current a speaker needs.
+
+  SPK:
+    kind: resistor
+    value: 8
+    pins: [spk, gnd]
+    name: The speaker (stand-in)
+    stand_in: An 8 ohm speaker
+    why: An 8 ohm speaker, stood in for by an 8 ohm resistor. A real speaker's impedance rises and falls with pitch.
+
+output: spk
+
+# Stepped three times per sample rather than four: tubes round off their peaks, so there's little far above the top
+# of hearing to fold back. tests/test_blocks.py holds this against stepping eight times per sample (twice per sample
+# is 1% off with the volume on 10, which is too much). It isn't split into blocks: the
+# feedback loop ties the phase inverter to the power tubes, and with the volume and tone up the phase inverter's grid
+# draws current, so it loads the preamp in a way no copy of its input can stand in for.
+oversample: 3

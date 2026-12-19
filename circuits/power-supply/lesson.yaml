@@ -1,11 +1,11 @@
-# Module 3, lesson 4. Steps are shown at both depths unless they say `depth: engineer`.
+# Module 3, lesson 1. Steps are shown at both depths unless they say `depth: engineer`.
 # `engineer:` sections and `predict:` questions only appear at the Engineer depth.
 # This circuit runs from the wall, so there's nothing to hear: each step shows a scope instead, the
 # voltage at some points over time from the moment it's switched on (`scope:`, see site/lessonkit.js).
 # Anything in {braces} is worked out from the circuit, so it's always true.
 
 id: power-supply
-number: 4
+number: 1
 title: Power supplies
 summary: Transformer, rectifier and filter capacitors, turning the wall socket into the steady voltages an amp runs on.
 listen: none
