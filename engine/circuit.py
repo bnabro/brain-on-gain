@@ -119,6 +119,9 @@ def check(doc):
         raise CircuitError("the circuit needs exactly one input (or none, if it runs from the wall)")
     if doc.get("output") not in seen:
         raise CircuitError("output must name a point in the circuit")
+    for n in doc.get("split", []):  # where the browser may solve the circuit in blocks (see blocks() in site/circuit.js)
+        if n not in seen or n == GROUND or n == doc["output"]:
+            raise CircuitError(f"split: {n!r} must be a point in the circuit other than gnd and the output")
     return doc
 
 
@@ -370,6 +373,8 @@ def for_browser(doc):
                    for name, m in library["transistor"].items()}
     out = {"title": doc.get("title", ""), "about": doc.get("about", ""), "output": doc["output"], "parts": parts,
            "diodes": {name: {"name": name, **m} for name, m in diodes.items()}, "transistors": transistors}
+    if doc.get("split"):
+        out["split"] = list(doc["split"])
     kinds = {p["kind"] for p in doc["parts"].values()} & set(TUBES)
     if kinds:  # every tube of each kind used, so a lesson can swap one for another
         out["tubes"] = {k: {name: tube(k, name) for name in library[k]} for k in sorted(kinds)}

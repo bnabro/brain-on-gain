@@ -244,6 +244,16 @@ Heaters aren't modelled: a tube in a circuit is always warm, and cold once the p
 A lesson can swap a tube for another of the same kind with `V1.model: 12AT7`, the way the
 lesson on the 12AX7 stage swaps in a 12AT7 or 12AU7. A triode drawn with `flip: true` has its grid
 on the right, as the second half of a phase inverter usually is.
+A circuit too big to solve quickly can name the points where one stage hands its signal to the next
+(`split: [xa, xb]`, the power amp's phase inverter outputs). The lesson page then solves it a block at
+a time and keeps each block's result, so turning a knob re-solves only the blocks after it: the power
+amp's bias re-solves the power tubes but not the phase inverter. Each block is everything joined
+without passing through a cut point, ground or a fixed supply. Each later block is driven at its cut
+points by the voltages the earlier block worked out there, and the earlier block keeps a copy of the
+loads at those points, including the next tubes' grids (with their stoppers), which draw current when
+driven positive. A supply that only sets the DC level at a cut point (the bias) doesn't make the earlier
+block run again. `tests/test_blocks.py` holds every split circuit against the same circuit solved all
+at once, at every setting its lesson uses (within 0.5%; the power amp is within 0.12%).
 The tests catch unconnected pins, unknown parts and missing explanations.
 
 Both lessons are solved from these files. The original `stage.cir` stays as the reference
